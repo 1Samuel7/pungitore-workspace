@@ -42,10 +42,11 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── hooks/hooks.json          # the four Hard Rules
 │   │   └── scripts/                  # one script per rule, plus the tools
 │   │       ├── guard-*.sh            # the four Hard Rules
+│   │       ├── _git_commits.py       # the reading of a commit command
 │   │       ├── todo.sh               # the to-do tool
 │   │       ├── verify.sh             # the Verify Command
 │   │       ├── workflow-state.sh     # the facts behind the Workflow State
-│   │       └── test-guards.sh        # 28 cases against the rules
+│   │       └── test-guards.sh        # 37 cases against the rules
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
 │   │   ├── .mcp.json                 # the Herdr MCP server
