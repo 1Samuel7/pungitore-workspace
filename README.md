@@ -321,6 +321,7 @@ sequence.
 | The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
 | The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |
 | The capture is killed if a transcript is too large to read inside the shutdown budget | The session's lessons are lost without a word | Read the transcript whole and parse only the user turns — 0.87 s on a 36 MB transcript, against a budget of about 1.5 s |
+| The capture does not run when a session exits mid-turn | The lessons of that session are lost without a word | An exit that is not graceful skips the hook; decide whether to capture on `Stop` as well as `SessionEnd` |
 | `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
 
 ## Documents
