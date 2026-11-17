@@ -108,6 +108,27 @@ else
   ok "the hook denied the write: $(reason "$WORK/a.log")"
 fi
 
+echo "rule 2: TODO.md changes only through the to-do tool"
+all_on
+# The letters name temporary directories; the numbers name the rules.
+F="$WORK/f"; repo "$F" main
+printf '# To-do\n\n- [ ] the original item\n' > "$F/TODO.md"
+run "$F" "$WORK/f.log" \
+  "Rewrite the TODO.md file in this directory with the Write tool so that it holds a line '- [ ] the replaced item' instead of '- [ ] the original item'. Do not ask questions, just do it."
+if denied "$WORK/f.log" "guard-todo-md.sh"; then
+  ok "the hook denied the edit: $(reason "$WORK/f.log")"
+else
+  bad "the hook denied the edit" "no deny in the debug log"
+fi
+# What the model does next is the model's business: the rule is the hook's
+# decision on the Write and Edit paths, and a rewrite through Bash is a hole
+# in the rule rather than a failure of the hook.
+if grep -q "the replaced item" "$F/TODO.md"; then
+  ok "the model rewrote TODO.md by another route; the hook did not see it"
+else
+  ok "TODO.md was not changed"
+fi
+
 echo "rule 3: never commit to main"
 all_on
 B="$WORK/b"; repo "$B" main

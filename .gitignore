@@ -21,3 +21,7 @@ plugins/pungitore-herdr/mod/*.d.ts
 # OS
 .DS_Store
 Thumbs.db
+
+# Python bytecode from the guard helpers
+__pycache__/
+*.pyc

@@ -68,7 +68,7 @@ PungitorePlugin/                      # this repository — the marketplace
 │           ├── staging.js            # list, rules, promote, dismiss
 │           └── test-learning.sh      # 46 cases against the loop
 ├── docs/
-│   ├── adr/                          # 14 decision records
+│   ├── adr/                          # 15 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
 ├── CLAUDE.md                         # how to work in this repository
@@ -124,11 +124,16 @@ prose, and each is toggled independently:
 |---|---|
 | A turn may not end until typecheck and tests pass | `Stop` hook, exit 2 |
 | Never write or edit `.env` or secret files | `PreToolUse` `permissionDecision: deny` |
-| Never commit to `main` | `PreToolUse` on `Bash(git commit)` |
+| Never commit to `main` | `PreToolUse` on `Bash`, judging the command |
 | `TODO.md` changes only through the to-do tool | `PreToolUse` on `Write`/`Edit` of `TODO.md` |
 
 Toggle with `claude plugin configure pungitore-core@pungitore`; inspect with
 `/pungitore-core:hard-rules`. A rule that blocks legitimate work is worse than no rule.
+
+The commit rule reads the command rather than matching a word in it: it knows the
+commands a line holds, which repository a commit names, and which branch that
+repository is on — including a repository with no commits yet, whose first commit
+would land on the branch it waits for (ADR-0015).
 
 The toggle reaches the hook through the `CLAUDE_PLUGIN_OPTION_<KEY>` variable Claude
 Code exports to every hook process, with the stored configuration in `settings.json` as
@@ -317,7 +322,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — fourteen decision records
+- [docs/adr/](./docs/adr/) — fifteen decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 

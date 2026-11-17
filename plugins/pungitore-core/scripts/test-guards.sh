@@ -68,16 +68,23 @@ check "README.md is allowed"           allow guard-todo-md.sh '{"tool_name":"Wri
 echo "rule 3: never commit to main"
 mkdir -p "$WORK/repo" && git -C "$WORK/repo" init -q -b main . && git -C "$WORK/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$WORK/repo" checkout -q -b feature/x
+# A second repository, on main: a commit that names it with -C is judged there.
+mkdir -p "$WORK/main-repo" && git -C "$WORK/main-repo" init -q -b main . && git -C "$WORK/main-repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+# A third, with no commits yet: its first commit would land on main.
+mkdir -p "$WORK/fresh" && git -C "$WORK/fresh" init -q -b main .
 
 check "commit on a feature branch is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/repo"'"}'
 check "a command that is not a commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"'"$WORK/repo"'"}'
-
-out="$(cd "$WORK/repo" && git checkout -q main && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/repo"'"}' | env bash "$SCRIPT_DIR/guard-no-main-commit.sh" 2>/dev/null)"
-if printf '%s' "$out" | grep -q '"permissionDecision":"deny"'; then
-  ok "commit on main is denied"
-else
-  bad "commit on main is denied" "got: ${out:-<nothing>}"
-fi
+check "commit on main is denied" deny guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/main-repo"'"}'
+check "a commit that names a repository with -C is judged in that repository" deny guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git -C '"$WORK/main-repo"' commit -m wip"},"cwd":"'"$WORK/repo"'"}'
+check "a commit that names a feature branch is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git -C '"$WORK/repo"' commit -m wip"},"cwd":"'"$WORK/main-repo"'"}'
+check "a commit that names a repository and an option is denied" deny guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git -C '"$WORK/main-repo"' -c user.name=t commit -m wip"},"cwd":"'"$WORK/repo"'"}'
+check "the first commit of a repository is judged on the branch it lands on" deny guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m init"},"cwd":"'"$WORK/fresh"'"}'
+check "a commit that follows another command is denied" deny guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git add -A && git commit -m wip"},"cwd":"'"$WORK/main-repo"'"}'
+check "a commit on the next line is denied" deny guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git add -A\ngit commit -m wip"},"cwd":"'"$WORK/main-repo"'"}'
+check "a search for the word commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git log --grep commit"},"cwd":"'"$WORK/main-repo"'"}'
+check "a command that only mentions a commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"echo git commit"},"cwd":"'"$WORK/main-repo"'"}'
+check "a commit whose message mentions commit is allowed on a feature branch" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"please commit this\""},"cwd":"'"$WORK/repo"'"}'
 
 echo "rule 4: typecheck and tests must pass before a turn ends"
 mkdir -p "$WORK/failing/.pungitore"
