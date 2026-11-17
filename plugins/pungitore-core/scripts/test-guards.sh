@@ -65,6 +65,36 @@ check "nested TODO.md is denied"       deny  guard-todo-md.sh '{"tool_name":"Edi
 check "TODO.md.bak is allowed"         allow guard-todo-md.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/TODO.md.bak"}}'
 check "README.md is allowed"           allow guard-todo-md.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/README.md"}}'
 
+# The same rule, on the Bash path: a command that writes TODO.md by hand.
+bash_case() {
+  local label="$1" expect="$2" command="$3"
+  check "$label" "$expect" guard-todo-md-bash.sh '{"tool_name":"Bash","tool_input":{"command":"'"$command"'"},"cwd":"/proj"}'
+}
+
+bash_case "a redirect onto TODO.md is denied"        deny  'echo x >> TODO.md'
+bash_case "a truncation of TODO.md is denied"        deny  'echo x > TODO.md'
+bash_case "a redirect with a file descriptor is denied" deny 'echo x 2> TODO.md'
+bash_case "a redirect into a nested TODO.md is denied" deny 'echo x >> docs/TODO.md'
+bash_case "tee onto TODO.md is denied"               deny  'tee -a TODO.md'
+bash_case "sed in place on TODO.md is denied"        deny  "sed -i 's/a/b/' TODO.md"
+bash_case "a copy onto TODO.md is denied"            deny  'cp notes.md TODO.md'
+bash_case "a move onto TODO.md is denied"            deny  'mv notes.md TODO.md'
+bash_case "the removal of TODO.md is denied"         deny  'rm TODO.md'
+bash_case "a truncation to zero is denied"           deny  'truncate -s 0 TODO.md'
+bash_case "a git checkout of TODO.md is denied"       deny  'git checkout -- TODO.md'
+bash_case "a git restore of TODO.md is denied"       deny  'git restore TODO.md'
+bash_case "a write after another command is denied"  deny  'git add -A && echo x >> TODO.md'
+bash_case "reading TODO.md is allowed"               allow 'cat TODO.md'
+bash_case "searching TODO.md is allowed"             allow 'grep TODO.md'
+bash_case "a commit that mentions TODO.md is allowed" allow "git commit -m 'update TODO.md'"
+bash_case "a redirect to another file is allowed"    allow 'echo x >> notes.txt'
+bash_case "sed without -i is allowed"                allow "sed 's/a/b/' TODO.md"
+bash_case "a staged restore is allowed"              allow 'git restore --staged TODO.md'
+bash_case "the to-do tool is allowed"                allow "bash scripts/todo.sh add 'fix TODO.md'"
+bash_case "a script that writes the file is allowed" allow 'python3 -c \"open(\\\"TODO.md\\\", \\\"w\\\")\"'
+bash_case "a malformed command is allowed"           allow 'echo "unclosed'
+bash_case "no command at all is allowed"             allow ''
+
 echo "rule 3: never commit to main"
 mkdir -p "$WORK/repo" && git -C "$WORK/repo" init -q -b main . && git -C "$WORK/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$WORK/repo" checkout -q -b feature/x

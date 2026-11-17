@@ -42,11 +42,13 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── hooks/hooks.json          # the four Hard Rules
 │   │   └── scripts/                  # one script per rule, plus the tools
 │   │       ├── guard-*.sh            # the four Hard Rules
+│   │       ├── _shell.py             # the reading of a command line
 │   │       ├── _git_commits.py       # the reading of a commit command
+│   │       ├── _todo_writes.py       # the reading of a write to TODO.md
 │   │       ├── todo.sh               # the to-do tool
 │   │       ├── verify.sh             # the Verify Command
 │   │       ├── workflow-state.sh     # the facts behind the Workflow State
-│   │       └── test-guards.sh        # 37 cases against the rules
+│   │       └── test-guards.sh        # 60 cases against the rules
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
 │   │   ├── .mcp.json                 # the Herdr MCP server
@@ -67,10 +69,11 @@ PungitorePlugin/                      # this repository — the marketplace
 │       └── scripts/
 │           ├── capture.js            # the deterministic capture
 │           ├── staging.js            # list, rules, promote, dismiss
-│           └── test-learning.sh      # 46 cases against the loop
+│           └── test-learning.sh      # 53 cases against the loop
 ├── docs/
-│   ├── adr/                          # 15 decision records
+│   ├── adr/                          # 17 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
+├── .pungitore/verify.sh             # this repository's own Verify Command
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
 ├── CLAUDE.md                         # how to work in this repository
 ├── GLOSSARY.md
@@ -126,7 +129,7 @@ prose, and each is toggled independently:
 | A turn may not end until typecheck and tests pass | `Stop` hook, exit 2 |
 | Never write or edit `.env` or secret files | `PreToolUse` `permissionDecision: deny` |
 | Never commit to `main` | `PreToolUse` on `Bash`, judging the command |
-| `TODO.md` changes only through the to-do tool | `PreToolUse` on `Write`/`Edit` of `TODO.md` |
+| `TODO.md` changes only through the to-do tool | `PreToolUse` on `Write`/`Edit` of `TODO.md`, and on `Bash` |
 
 Toggle with `claude plugin configure pungitore-core@pungitore`; inspect with
 `/pungitore-core:hard-rules`. A rule that blocks legitimate work is worse than no rule.
@@ -135,6 +138,11 @@ The commit rule reads the command rather than matching a word in it: it knows th
 commands a line holds, which repository a commit names, and which branch that
 repository is on — including a repository with no commits yet, whose first commit
 would land on the branch it waits for (ADR-0015).
+
+The to-do rule reads it the same way. A Bash command that writes `TODO.md` — a
+redirection, `tee`, `sed -i`, `cp`, `mv`, `rm`, `truncate`, `git checkout --` or
+`git restore` — is denied, and one that only reads it is not: `grep TODO.md` and
+`git commit -m "update TODO.md"` still work (ADR-0016).
 
 The toggle reaches the hook through the `CLAUDE_PLUGIN_OPTION_<KEY>` variable Claude
 Code exports to every hook process, with the stored configuration in `settings.json` as
@@ -150,7 +158,7 @@ session ends ──▶ capture (script, no model) ──▶ Staging Area ──�
                                           next /start, /next or /status
 ```
 
-**Capture** is a deterministic `SessionEnd` hook that reads the session transcript and
+**Capture** is a deterministic hook that reads the session transcript and
 writes the statements you typed to the Staging Area. No model, no network, and no
 failure worth blocking a shutdown for. It keeps the turns that came from you — whether
 you typed them at a session or submitted them through the command line — and drops
@@ -160,6 +168,14 @@ yours and are kept).
 
 It errs towards keeping. A statement it wrongly keeps costs a few tokens at promotion
 time; one it wrongly drops is a lesson that never exists (ADR-0010).
+
+It runs at the end of every turn, not only at the end of the session. A session cut
+off mid-turn never reaches its end, so a `SessionEnd` hook never fires and the
+statements of that session are lost without a word; capturing at every turn means an
+abrupt exit loses at most the turn that was running (ADR-0017). The capture is safe to
+run again: the file of a session is written once and added to, so a statement is
+staged once and a candidate that promotion has already resolved is not handed back to
+the queue.
 
 **Promotion** is a skill that judges each candidate as *promote*, *dismiss* or
 *refuse*, and writes at most five rules a run. *Refuse* is for a candidate that wants
@@ -321,13 +337,13 @@ sequence.
 | The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
 | The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |
 | The capture is killed if a transcript is too large to read inside the shutdown budget | The session's lessons are lost without a word | Read the transcript whole and parse only the user turns — 0.87 s on a 36 MB transcript, against a budget of about 1.5 s |
-| The capture does not run when a session exits mid-turn | The lessons of that session are lost without a word | An exit that is not graceful skips the hook; decide whether to capture on `Stop` as well as `SessionEnd` |
+| A session exits mid-turn | The lessons of the turn that was running are lost | The capture also runs at the end of every turn, so only the untyped turn is lost (ADR-0017) |
 | `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
 
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — fifteen decision records
+- [docs/adr/](./docs/adr/) — seventeen decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 

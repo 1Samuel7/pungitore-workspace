@@ -26,6 +26,12 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard-no-main-commit.sh",
             "args": [],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard-todo-md-bash.sh",
+            "args": [],
+            "timeout": 10
           }
         ]
       }

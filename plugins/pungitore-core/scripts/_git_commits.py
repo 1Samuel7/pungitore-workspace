@@ -18,53 +18,18 @@ through `bash -c "..."` or inside `$(...)` is not read, because the command
 that would commit is not named in the line.
 """
 import os
-import shlex
 import sys
 
 sys.dont_write_bytecode = True  # the install directory is not ours to litter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _hook_input import load  # noqa: E402 - the reader sits beside this file
-
-# The characters that end a command.
-OPERATORS = ";&|<>()"
+from _shell import commands, tokenize  # noqa: E402 - the shell reader sits beside it
 
 # The options git takes before the subcommand whose value is a separate word.
 # They are read as a pair, so that the subcommand behind them stays visible:
 # `git -c name=value commit` is a commit, and so is `git -C /path commit`.
 OPTIONS_WITH_VALUE = {"-c", "--exec-path", "--namespace", "--config-env"}
-
-
-def tokenize(command):
-    """The words of a command line, with the shell's operators among them.
-
-    A newline is an operator, and it becomes one before the line is read: a
-    newline inside a quoted string stays inside that string, because the
-    quotes still hold it there.
-    """
-    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    try:
-        return list(lexer)
-    except ValueError:
-        # A quote that is never closed: the command cannot be read, and what
-        # cannot be read cannot be judged.
-        return []
-
-
-def commands(words):
-    """The commands the words hold, each one a list of its own."""
-    current = []
-    for word in words:
-        if word and all(char in OPERATORS for char in word):
-            if current:
-                yield current
-            current = []
-            continue
-        current.append(word)
-    if current:
-        yield current
 
 
 def git_words(words):
