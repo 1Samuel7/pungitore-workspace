@@ -1,0 +1,19 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# claude plugin eval output
+evals/**/results/
+*.report.html
+report.html
+
+# Local Claude Code state
+.claude/settings.local.json
+.playwright-cli/
+
+# Source document (third-party material, kept on disk but not vendored here)
+*.epub
+
+# OS
+.DS_Store
+Thumbs.db

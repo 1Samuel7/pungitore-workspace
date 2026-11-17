@@ -1,0 +1,83 @@
+# Pungitore — Personal Claude Code Workflow
+
+A personal Claude Code plugin marketplace that installs a guided development
+workflow — skills, rules, hooks and an automatic learning loop — across every
+Claude Code environment the user works in, with Herdr as the visual surface for
+to-dos and plans.
+
+## Language
+
+**Core Workflow**:
+The plugin carrying the guided development lifecycle: orientation, planning,
+specification, execution, review and the rules that constrain them.
+_Avoid_: main plugin, base plugin
+
+**Herdr Bridge**:
+The plugin connecting Claude Code to Herdr, made of an MCP server exposing Herdr's
+core to Claude and a Herdr mod rendering the panel.
+_Avoid_: connector, integration
+
+**Learning Loop**:
+The plugin that turns what happened in a session into what future sessions read.
+_Avoid_: self-improvement, auto-memory
+
+**Plugin Set**:
+The three plugins published by this marketplace and installed together at user scope.
+One set, three plugins, so that the riskiest piece can be removed without removing
+the rest.
+_Avoid_: bundle, suite
+
+**Hard Rule**:
+A constraint that admits no exception and is therefore enforced in code — a hook
+that blocks the action — rather than stated in prose.
+_Avoid_: strict rule, absolute rule
+
+**Soft Rule**:
+A convention stated in prose that Claude is expected to follow but that no
+mechanism guarantees. Where every rule used to live.
+_Avoid_: guideline, preference
+
+**Capture**:
+The step in which a lesson observed during a session is written down.
+_Avoid_: logging, recording
+
+**Staging Area**:
+The holding area where captured lessons live between Capture and Promotion.
+Nothing in it affects behaviour yet.
+_Avoid_: inbox, scratchpad
+
+**Promotion**:
+The step that moves a validated lesson from the Staging Area into the rules that
+future sessions read.
+_Avoid_: publishing, activation
+
+**Workflow State**:
+Where the user currently sits in the development lifecycle, from which the next
+action is derived.
+_Avoid_: phase, stage, mode
+
+**Orientation**:
+The act of surfacing the Workflow State and the next action, whether on demand
+through a command or continuously in the Herdr panel.
+_Avoid_: onboarding, briefing
+
+**Orientation Command**:
+One of `/start`, `/next` and `/status`, invoked to learn where the work stands and
+what to do next. Never injected automatically into a session.
+_Avoid_: dashboard, home
+
+**Monitor**:
+A background process that holds a subscription to Herdr's event feed and whose output
+reaches Claude as notifications, so Herdr's agent status surfaces without being asked
+for.
+_Avoid_: watcher, poller
+
+**To-do Mirror**:
+Herdr's on-screen copy of a repository's canonical `TODO.md`. The repository holds
+the truth; Herdr holds the view.
+_Avoid_: sync, projection, replica
+
+**Deferred Tool**:
+A third-party tool that was considered and deliberately not adopted yet, recorded
+together with the condition that would make us adopt it.
+_Avoid_: rejected tool, parked tool

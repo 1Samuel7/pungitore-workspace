@@ -1,0 +1,14 @@
+{
+  "name": "pungitore-learning",
+  "version": "0.1.0",
+  "description": "The Learning Loop: capture, staging and promotion of lessons learned in a session.",
+  "author": {
+    "name": "Marcos Nicolas Pungitore"
+  },
+  "repository": "https://github.com/1Samuel7/pungitore",
+  "license": "MIT",
+  "keywords": [
+    "learning",
+    "memory"
+  ]
+}

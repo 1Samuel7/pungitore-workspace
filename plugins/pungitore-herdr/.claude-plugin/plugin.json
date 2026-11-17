@@ -1,0 +1,14 @@
+{
+  "name": "pungitore-herdr",
+  "version": "0.1.0",
+  "description": "The bridge to Herdr: an MCP server, a live monitor and the panel mod.",
+  "author": {
+    "name": "Marcos Nicolas Pungitore"
+  },
+  "repository": "https://github.com/1Samuel7/pungitore",
+  "license": "MIT",
+  "keywords": [
+    "herdr",
+    "mcp"
+  ]
+}

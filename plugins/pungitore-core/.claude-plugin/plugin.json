@@ -1,0 +1,20 @@
+{
+  "name": "pungitore-core",
+  "version": "0.1.0",
+  "description": "The guided development lifecycle: orientation commands, workflow state, global rules and the Hard Rules.",
+  "author": {
+    "name": "Marcos Nicolas Pungitore"
+  },
+  "repository": "https://github.com/1Samuel7/pungitore",
+  "license": "MIT",
+  "keywords": [
+    "workflow",
+    "personal"
+  ],
+  "dependencies": [
+    {
+      "name": "mattpocock-skills",
+      "marketplace": "claude-plugins-official"
+    }
+  ]
+}

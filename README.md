@@ -1,0 +1,176 @@
+# pungitore
+
+A personal Claude Code plugin marketplace. It installs a guided development workflow —
+skills, rules, hooks and an automatic learning loop — across every Claude Code
+environment, with Herdr as the visible surface for to-dos, plans and agent status.
+
+Designed on 2026-11-16 by grilling through *Mejores Prácticas en Claude Code*
+(November 2026). Every decision below traces to an ADR.
+
+---
+
+## The shape
+
+One private GitHub repository is one marketplace. It publishes three plugins:
+
+| Plugin | Job |
+|---|---|
+| `pungitore-core` | The guided development lifecycle: orientation, workflow state, global rules, the Hard Rules |
+| `pungitore-herdr` | The bridge to Herdr: an MCP server, a live monitor, and the panel mod |
+| `pungitore-learning` | The Learning Loop: capture, staging, promotion |
+
+They are one **Plugin Set** because they are installed together at user scope, but
+three plugins because the Learning Loop is the riskiest component and should be
+switchable off without losing the rest.
+
+Matt Pocock's skills are a **dependency**, not a fork: `pungitore-core` declares
+`mattpocock-skills@claude-plugins-official` and adds an orientation layer on top.
+
+## Where it lives
+
+```
+PungitorePlugin/                      # this repository — the marketplace
+├── .claude-plugin/
+│   └── marketplace.json              # name: pungitore
+│                                     # allowCrossMarketplaceDependenciesOn: [claude-plugins-official]
+├── plugins/
+│   ├── pungitore-core/
+│   │   ├── .claude-plugin/plugin.json
+│   │   ├── commands/                 # start.md, next.md, status.md, hard-rules.md
+│   │   ├── skills/                   # orientation, workflow-guide, install-global-rules
+│   │   ├── agents/                   # reviewer
+│   │   ├── hooks/hooks.json          # the four Hard Rules
+│   │   └── scripts/                  # one script per rule
+│   ├── pungitore-herdr/
+│   │   ├── .claude-plugin/plugin.json
+│   │   ├── .mcp.json                 # the Herdr MCP server
+│   │   ├── server/index.js           # zero-dependency MCP over stdio, wraps `hc connect`
+│   │   ├── monitors/monitors.json    # experimental.monitors — `hc events`
+│   │   ├── commands/                 # panel.md, todo.md
+│   │   └── mod/                      # the Herdr mod source (deployed to ~/.config/herdr-app/mods/)
+│   └── pungitore-learning/
+│       ├── .claude-plugin/plugin.json
+│       ├── commands/promote.md
+│       ├── skills/                   # reflect, promote
+│       ├── hooks/hooks.json          # SessionEnd capture
+│       └── scripts/                  # capture.js, promote.js
+├── docs/
+│   ├── adr/                          # 12 decision records
+│   └── deferred-tools.md             # what we chose not to install, and why
+├── evals/                            # claude plugin eval suites
+├── GLOSSARY.md
+└── README.md
+```
+
+## The Orientation Commands
+
+`/pungitore-core:start` · `/next` · `/status` · `/hard-rules`
+
+They derive the **Workflow State** — where you are in the lifecycle — from the
+repository's git state, its plan documents, its `TODO.md`, and Herdr's view of running
+sessions, then name the single next action. The lifecycle is Matt Pocock's:
+
+```
+grill → to-spec → to-tickets → tdd → code-review → retro → learn
+```
+
+Work items live as GitHub Issues in this private repository; each project mirrors them
+into its own `TODO.md`, and Herdr's panel renders a mirror of that.
+
+State is never injected into a session automatically. You ask, or you look at the panel.
+
+## The Hard Rules
+
+Four constraints that admit no exception. They are enforced by hook processes, never by
+prose, and each is toggled independently:
+
+| Rule | Mechanism |
+|---|---|
+| A turn may not end until typecheck and tests pass | `Stop` hook, exit 2 |
+| Never write or edit `.env` or secret files | `PreToolUse` `permissionDecision: deny` |
+| Never commit to `main` | `PreToolUse` on `Bash(git commit)` |
+| `TODO.md` changes only through the to-do tool | `PreToolUse` on `Write`/`Edit` of `TODO.md` |
+
+Toggle with `claude plugin configure pungitore-core`; inspect with
+`/pungitore-core:hard-rules`. A rule that blocks legitimate work is worse than no rule.
+
+## The Learning Loop
+
+```
+session ends ──▶ capture (script, no model) ──▶ Staging Area ──▶ promotion (skill) ──▶ rules
+```
+
+Capture is a deterministic `SessionEnd` hook that reads the transcript. Promotion runs
+as a skill when you next invoke an Orientation Command. The Staging Area lives in
+`${CLAUDE_PLUGIN_DATA}`, which survives plugin updates; `${CLAUDE_PLUGIN_ROOT}` does
+not.
+
+Promotion may write only to `~/.claude/rules/` and `<project>/.claude/rules/`. Never
+to the global `CLAUDE.md`, which stays brief. Never to Claude Code's native Auto
+Memory, which holds facts about you and the project rather than rules.
+
+Hard Rules are never learned. A rule that admits no exception belongs in a hook.
+
+## The Herdr Bridge
+
+Herdr has no HTTP API and no MCP server of its own, so we build the translation layer:
+
+- **MCP server** — wraps Herdr's JSON-RPC core (`hc connect`) and exposes tools for
+  listing terminals, reading agent status, creating a tab whose first message is a
+  to-do, and reading and writing the shared document. Degrades quietly when Herdr is
+  not running.
+- **Monitor** — an `experimental.monitors` process subscribes to `hc events`; its stdout
+  reaches Claude as notifications, so Herdr's agent status (`working`, `blocked`,
+  `idle`, `done`) appears live.
+- **Herdr mod** — renders the panel: to-dos mirrored from each repository's `TODO.md`,
+  the current workflow state, and the next action. The mod is the only thing that
+  writes to Herdr's shared state; the running app wins any direct file write.
+
+`herdr-app do tab.new --argv '["claude"]' --task "<text>" --folder <dir>` is the
+primitive that turns a to-do into a running session.
+
+## Token economics on this machine
+
+Two facts shape everything: the provider is **one MiniMax model**, not a tier of
+Claude models, and the context window is **216K**, not 1M.
+
+So there is no model routing — `effort` is the only compute lever, and the global
+`CLAUDE_CODE_EFFORT_LEVEL=max` currently overrides every per-component `effort` in
+every plugin. Removing it is the single highest-leverage cost decision available.
+Mechanical skills run at `low`; design and review at `high`.
+
+## Build order
+
+1. **Skeleton** — three manifests, the Matt Pocock dependency, and a successful
+   private-marketplace install at user scope. The install path has the most unknowns
+   and needs almost no code to prove.
+2. **`pungitore-core`** — orientation commands, global rules install, the four Hard
+   Rules.
+3. **`pungitore-herdr`** — MCP server, monitor, panel mod.
+4. **`pungitore-learning`** — capture, staging, promotion.
+
+This repository builds itself with its own tools from the first commit.
+
+## Open risks
+
+| Risk | Why it matters | Mitigation |
+|---|---|---|
+| Per-component `effort` may not apply to a custom MiniMax model | The whole cost model depends on it | Verify before Phase 2; fall back to a global default |
+| Herdr's API is documented only in a generated `herdr.d.ts` and `AGENTS.md`; its source is not on disk | The mod may break on a Herdr upgrade | Pin against the shipped version; keep the mod thin |
+| The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
+| The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |
+| `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
+| Private-repo updates over SSH | `claude plugin update` may not fetch from a private SSH clone | Verify in Phase 1; HTTPS via `gh` is the fallback |
+
+## Documents
+
+- [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
+- [docs/adr/](./docs/adr/) — twelve decision records
+- [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
+  the condition that would change each answer
+
+## Source
+
+Designed from *Mejores Prácticas en Claude Code* (EPUB, November 2026), in this
+repository. Claims carried over from that document are attributed there rather than
+independently verified; claims about this machine were checked on 2026-11-16.
