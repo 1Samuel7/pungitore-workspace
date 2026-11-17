@@ -20,10 +20,14 @@ settings_files+=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json")
 
 read_with_jq() {
   local file="$1"
+  # `has($o)` rather than `// empty`: jq's `//` operator treats `false` as
+  # absent, so a rule switched off would read as missing and come back on.
   jq -r --arg p "$plugin" --arg o "$option" '
     (.pluginConfigs // {}) | to_entries[]?
     | select(.key | startswith($p + "@"))
-    | .value.options[$o] // empty
+    | .value.options
+    | select(has($o))
+    | .[$o]
   ' "$file" 2>/dev/null | head -1
 }
 

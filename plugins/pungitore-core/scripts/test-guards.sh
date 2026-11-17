@@ -136,6 +136,39 @@ check "no toggle means the rule is on"       deny  guard-no-secrets.sh '{"tool_n
 check "toggle off lets TODO.md through"      allow guard-todo-md.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/TODO.md"}}' CLAUDE_PLUGIN_OPTION_TODOMDTHROUGHTOOL=false
 check "toggle off lets the commit through"   allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/repo"'"}' CLAUDE_PLUGIN_OPTION_NOCOMMITTOMAIN=false
 
+echo "the toggle is read from the settings file as well"
+mkdir -p "$WORK/cfg"
+cat > "$WORK/cfg/settings.json" <<'JSON'
+{
+  "pluginConfigs": {
+    "pungitore-core@pungitore": {
+      "options": {
+        "verifyBeforeEnd": true,
+        "noCommitToMain": false
+      }
+    }
+  }
+}
+JSON
+value="$(env CLAUDE_CONFIG_DIR="$WORK/cfg" bash "$SCRIPT_DIR/read-toggle.sh" noCommitToMain 2>/dev/null)"
+if [ "$value" = "false" ]; then
+  ok "a rule switched off in the settings reads as off"
+else
+  bad "a rule switched off in the settings reads as off" "got: ${value:-<nothing>}"
+fi
+value="$(env CLAUDE_CONFIG_DIR="$WORK/cfg" bash "$SCRIPT_DIR/read-toggle.sh" verifyBeforeEnd 2>/dev/null)"
+if [ "$value" = "true" ]; then
+  ok "a rule switched on in the settings reads as on"
+else
+  bad "a rule switched on in the settings reads as on" "got: ${value:-<nothing>}"
+fi
+value="$(env CLAUDE_CONFIG_DIR="$WORK/cfg" bash "$SCRIPT_DIR/read-toggle.sh" notAnOption 2>/dev/null)"
+if [ "$value" = "true" ]; then
+  ok "an option that is not in the settings reads as on"
+else
+  bad "an option that is not in the settings reads as on" "got: ${value:-<nothing>}"
+fi
+
 echo
 echo "passed: $pass   failed: $fail"
 [ "$fail" -eq 0 ]
