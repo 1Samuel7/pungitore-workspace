@@ -8,7 +8,6 @@ Report the contents of the Staging Area and the rules the Learning Loop has prom
 
 > **Not implemented yet.** This is the Phase 1 skeleton: it proves that the plugin
 > installs, loads, and exposes its command namespace. The behaviour is specified in
-> [ADR-0006](../../../../docs/adr/0006-learning-loop-captures-automatically-and-promotes-through-staging.md)
-> and is built in Phase 4.
+> ADR-0006 and is built in Phase 4.
 
 Say plainly that the command is not implemented yet, and do not guess at the state.

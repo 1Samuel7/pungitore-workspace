@@ -58,9 +58,16 @@ PungitorePlugin/                      # this repository — the marketplace
 │   ├── adr/                          # 12 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── evals/                            # claude plugin eval suites
+├── CLAUDE.md                         # how to work in this repository
 ├── GLOSSARY.md
 └── README.md
 ```
+
+**Status: Phase 1 complete.** The marketplace manifest, the three plugin manifests and
+the dependency on Matt Pocock's skills exist and install. Each plugin carries one stub
+`status` command so the install path proves that manifests load and the
+`/<plugin>:<command>` namespace resolves. The rest of the tree is the target for
+Phases 2–4.
 
 ## The Orientation Commands
 
@@ -151,6 +158,23 @@ Mechanical skills run at `low`; design and review at `high`.
 
 This repository builds itself with its own tools from the first commit.
 
+## Machine setup
+
+Two changes to `~/.claude/settings.json`, both made on 2026-11-16:
+
+**`CLAUDE_CODE_EFFORT_LEVEL` removed.** The variable sat at the top of the effort
+resolution order and overrode the `effort:` frontmatter of every skill, command and
+agent, leaving the whole routing model inert (ADR-0009). A backup sits at
+`settings.json.bak-20261116-pungitore-effort`.
+
+**`CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` added.** The machine's SSH key
+`~/.ssh/github_rsa` is a **deploy key scoped to the `sanctuary` repository**, so
+GitHub authenticates it and then reports "Repository not found" for anything else —
+and GitHub refuses to reuse a deploy key across repositories. Claude Code probes SSH
+first on every marketplace clone, so without this it would fail the probe and fall
+back to HTTPS on every add and update. With it, the clone goes straight to HTTPS
+using the `gh` credential helper already configured globally.
+
 ## Open risks
 
 | Risk | Why it matters | Mitigation |
@@ -160,7 +184,6 @@ This repository builds itself with its own tools from the first commit.
 | The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
 | The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |
 | `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
-| Private-repo updates over SSH | `claude plugin update` may not fetch from a private SSH clone | Verify in Phase 1; HTTPS via `gh` is the fallback |
 
 ## Documents
 

@@ -1,0 +1,53 @@
+# CLAUDE.md — pungitore
+
+This repository is a Claude Code plugin marketplace. It publishes three plugins:
+`pungitore-core`, `pungitore-herdr` and `pungitore-learning`.
+
+Read `README.md` for the design and `GLOSSARY.md` for the vocabulary before changing
+anything here.
+
+## Four rules that do not break
+
+1. **A decision that changes the design gets an ADR.** One paragraph in
+   `docs/adr/`, numbered sequentially, in the past tense: what was decided and why.
+   Not a spec — the reason is the content.
+2. **A new term gets a line in `GLOSSARY.md`.** Define what it *is*, list the words
+   to avoid under `_Avoid_`, and keep it free of implementation detail. A term
+   specific to this project belongs; a general programming concept does not.
+3. **A rule that admits no exception is a hook, never prose.** If a constraint must
+   hold every time, it belongs in `plugins/*/hooks/hooks.json`, not in a `CLAUDE.md`,
+   a skill or a rule file.
+4. **The third-party toolset stays minimal.** Anything new must earn its place, and
+   anything deliberately left out goes into `docs/deferred-tools.md` with the
+   condition that would change the answer.
+
+## Working here
+
+- Verify every manifest change with `claude plugin validate .` and
+  `claude plugin validate plugins/<name>/`.
+- After pushing, refresh the install with `claude plugin marketplace update
+  pungitore` and `claude plugin update <plugin>`.
+- `claude plugin details <plugin>` reports the component inventory and the projected
+  token cost. Keep it low: a plugin that costs tokens before it is used has not
+  earned its place.
+- Test behaviour with `claude plugin eval plugins/<name>`; the suites live in
+  `evals/`.
+
+## Writing a plugin
+
+- Component paths in `plugin.json` are relative to the plugin root, start with `./`,
+  and must stay inside it.
+- `${CLAUDE_PLUGIN_ROOT}` is the install directory and changes on every update —
+  never store state there. `${CLAUDE_PLUGIN_DATA}` survives updates.
+- `${CLAUDE_PLUGIN_ROOT}` is **not** available to Bash tool commands. Use it in hook
+  commands, MCP server arguments and skill bodies.
+- A plugin cannot ship rules. Rules go in `~/.claude/rules/` or
+  `<project>/.claude/rules/`, written by a command.
+- Hook output reaches the model only on `UserPromptSubmit`, `UserPromptExpansion`,
+  `SessionStart` and `PostModelSwitch`. Anywhere else, stdout and stderr go to the
+  user or the log.
+
+## Before you finish
+
+Run the project's verify command, then say what you actually verified. If something
+was skipped, say that too.
