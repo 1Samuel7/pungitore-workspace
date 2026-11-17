@@ -3,8 +3,9 @@
 // capture.js — the deterministic capture.
 //
 // A SessionEnd hook. It reads the session transcript, keeps the statements the
-// person actually typed, and writes them to the Staging Area. No model, no
-// network, and no failure worth blocking a shutdown for.
+// person actually typed — at a session or through the command line — and writes
+// them to the Staging Area. No model, no network, and no failure worth blocking
+// a shutdown for.
 //
 // The split is deliberate (ADR-0010). Deciding whether a statement is a durable
 // rule costs tokens and needs judgement, so it happens later, in promotion.

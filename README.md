@@ -66,11 +66,11 @@ PungitorePlugin/                      # this repository — the marketplace
 │       └── scripts/
 │           ├── capture.js            # the deterministic capture
 │           ├── staging.js            # list, rules, promote, dismiss
-│           └── test-learning.sh      # 35 cases against the loop
+│           └── test-learning.sh      # 41 cases against the loop
 ├── docs/
 │   ├── adr/                          # 13 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
-├── evals/                            # claude plugin eval suites
+├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
 ├── CLAUDE.md                         # how to work in this repository
 ├── GLOSSARY.md
 └── README.md
@@ -176,9 +176,9 @@ Three facts about the mechanism, each of which cost something to find:
 - **The capture has to finish inside the shutdown budget.** A `SessionEnd` hook gets
   about a second and a half, and a plugin hook's own `timeout` does not raise it. The
   capture therefore reads the transcript in one go rather than streaming it — 1.26 s
-  streamed against 0.87 s read whole on a 36 MB transcript — and then parses only the
-  user turns, which is the only place a statement can be. Narrowing cannot lose a
-  statement, because a statement is never an assistant turn.
+  streamed against 1.11 s read whole on a 36 MB transcript — and then parses only the
+  user turns, which is the only place a statement can be, which brings it to 0.87 s.
+  Narrowing cannot lose a statement, because a statement is never an assistant turn.
 
 ## The Herdr Bridge
 
@@ -299,6 +299,7 @@ sequence.
 | Herdr's API is documented only in a generated `herdr.d.ts` and `AGENTS.md`; its source is not on disk | The mod may break on a Herdr upgrade | Pin against the shipped version; keep the mod thin; run it against a mock host in `test-mod.mjs` before every change |
 | The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
 | The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |
+| The capture is killed if a transcript is too large to read inside the shutdown budget | The session's lessons are lost without a word | Read the transcript whole and parse only the user turns — 0.87 s on a 36 MB transcript, against a budget of about 1.5 s |
 | `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
 
 ## Documents
