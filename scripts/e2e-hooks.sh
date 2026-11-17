@@ -19,7 +19,28 @@
 set -uo pipefail
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+
+# The Learning Loop's capture hook stages what a person typed into the real
+# Staging Area — including the prompts these scenarios type. The harness
+# leaves no trace: the files its own sessions created are removed on the way
+# out, whether the run passes or fails.
+staging_files() {
+  local dir file
+  for dir in "$HOME"/.claude/plugins/data/*/staging; do
+    [ -d "$dir" ] || continue
+    for file in "$dir"/*.md; do
+      [ -e "$file" ] || continue
+      echo "$file"
+    done
+  done
+}
+STAGING_BEFORE="$(staging_files)"
+cleanup_staging() {
+  staging_files | while IFS= read -r file; do
+    printf '%s\n' "$STAGING_BEFORE" | grep -qxF "$file" || rm -f "$file"
+  done
+}
+trap 'cleanup_staging; rm -rf "$WORK"' EXIT
 
 PLUGIN_ID="pungitore-core@pungitore"
 MODEL="${PUNGITORE_E2E_MODEL:-minimax-M3.1-Flash}"

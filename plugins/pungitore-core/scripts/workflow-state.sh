@@ -72,6 +72,20 @@ global_rules="$(find "$HOME/.claude/rules" -maxdepth 1 -name '*.md' 2>/dev/null 
 project_rules="$(find .claude/rules -maxdepth 1 -name '*.md' 2>/dev/null | wc -l)"
 [ "${project_rules:-0}" -gt 0 ] && echo "PROJECT_RULES: $project_rules"
 
+# --- candidate lessons waiting to be promoted ------------------------------
+# The Learning Loop publishes how many candidates are waiting in a marker
+# comment inside its data directory, so this script reads a fact rather than
+# parsing another plugin's files: the marker is the contract, the directory it
+# lives in is an accident of layout (ADR-0013).
+data_root="$HOME/.claude/plugins/data"
+staged_pending=0
+if [ -d "$data_root" ]; then
+  staged_pending="$(grep -rhoE '<!-- pungitore-learning: pending [0-9]+ -->' "$data_root" 2>/dev/null \
+    | sed -E 's/.*pending ([0-9]+) -->.*/\1/' \
+    | awk '{ total += $1 } END { print total + 0 }')"
+fi
+echo "STAGED: pending=${staged_pending:-0}"
+
 # --- verify ----------------------------------------------------------------
 verify_out="$("$SCRIPT_DIR/verify.sh" --print 2>/dev/null || true)"
 [ -n "$verify_out" ] && echo "VERIFY: $(echo "$verify_out" | tr '\n' ' ' | sed 's/  */ /g')"

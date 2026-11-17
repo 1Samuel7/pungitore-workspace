@@ -25,6 +25,14 @@ const path = require("node:path");
 const MARKER = "<!-- pungitore-learning: staged candidates -->";
 const STAGING = "staging";
 
+// The count of candidates still waiting is published in a marker comment, so
+// that another plugin can ask "is there anything to promote?" by reading a
+// fact instead of parsing this file's format. The count is a fact; the layout
+// of a candidate block is an accident of the script that writes it.
+function pendingMarker(count) {
+  return `<!-- pungitore-learning: pending ${count} -->`;
+}
+
 // A statement that carries no instruction and no preference. Only an exact
 // match counts: "no" is noise, "no, use bun instead" is a lesson.
 const NOISE = new Set([
@@ -214,7 +222,7 @@ function stagingDir(dataDir) {
 }
 
 function render(sessionId, cwd, transcriptPath, statements, capturedAt) {
-  const lines = [MARKER, "", `# Candidate lessons — session ${sessionId}`, ""];
+  const lines = [MARKER, pendingMarker(statements.length), "", `# Candidate lessons — session ${sessionId}`, ""];
   lines.push(`- cwd: ${cwd || ""}`);
   lines.push(`- captured: ${capturedAt}`);
   lines.push(`- source: ${transcriptPath || ""}`);

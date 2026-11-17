@@ -66,9 +66,9 @@ PungitorePlugin/                      # this repository — the marketplace
 │       └── scripts/
 │           ├── capture.js            # the deterministic capture
 │           ├── staging.js            # list, rules, promote, dismiss
-│           └── test-learning.sh      # 41 cases against the loop
+│           └── test-learning.sh      # 46 cases against the loop
 ├── docs/
-│   ├── adr/                          # 13 decision records
+│   ├── adr/                          # 14 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
 ├── CLAUDE.md                         # how to work in this repository
@@ -83,7 +83,8 @@ installer and the four Hard Rules as working hooks — all four proven against a
 session, not just against a test. `pungitore-herdr` carries the MCP server, the live
 monitor and the panel mod, all three running against the real Herdr. `pungitore-learning`
 carries the capture hook, the Staging Area and the promotion skill, with the capture
-run against real transcripts rather than only against a fixture.
+run against real transcripts rather than only against a fixture, and the loop closing
+on its own at the next Orientation Command.
 
 ## The Orientation Commands
 
@@ -104,8 +105,9 @@ State is never injected into a session automatically. You ask, or you look at th
 
 What the commands read is a script, not a guess: `workflow-state.sh` prints the facts —
 branch, uncommitted changes, to-do counts, ADR count, test files, the Verify Command,
-open GitHub issues — and the `orientation` skill turns those facts into the next
-action. A command never states a fact the script did not show.
+open GitHub issues, and how many candidate lessons are waiting to be promoted — and
+the `orientation` skill turns those facts into the next action. A command never states
+a fact the script did not show.
 
 The **to-do tool** (`scripts/todo.sh`) is the only sanctioned way to change `TODO.md`,
 and the **Verify Command** is discovered per project, in this order: a
@@ -138,6 +140,8 @@ whole hook without a word (ADR-0008).
 
 ```
 session ends ──▶ capture (script, no model) ──▶ Staging Area ──▶ promotion (skill) ──▶ rules
+                                                          ▲
+                                          next /start, /next or /status
 ```
 
 **Capture** is a deterministic `SessionEnd` hook that reads the session transcript and
@@ -151,11 +155,19 @@ yours and are kept).
 It errs towards keeping. A statement it wrongly keeps costs a few tokens at promotion
 time; one it wrongly drops is a lesson that never exists (ADR-0010).
 
-**Promotion** is a skill — `/pungitore-learning:promote` — that judges each candidate
-as *promote*, *dismiss* or *refuse*, and writes at most five rules a run. *Refuse* is
-for a candidate that wants to be a hook: a constraint that admits no exception is not
-a rule, it is code (ADR-0008). `/pungitore-learning:status` reports the Staging Area
-and the rules without judging anything.
+**Promotion** is a skill that judges each candidate as *promote*, *dismiss* or
+*refuse*, and writes at most five rules a run. *Refuse* is for a candidate that wants
+to be a hook: a constraint that admits no exception is not a rule, it is code
+(ADR-0008). A refused candidate is dismissed rather than left waiting — one left
+pending would be raised again at every Orientation Command, forever.
+
+**The loop closes by itself.** `/start`, `/next` and `/status` run the promotion
+whenever something is waiting. The Staging Area publishes how many candidates are
+pending, the core's state script reads that number as a fact, and the command turns
+it into a promotion (ADR-0014). You do not have to remember that the loop exists.
+`/pungitore-learning:promote` does the same thing on demand, and
+`/pungitore-learning:status` reports the Staging Area and the rules without judging
+anything.
 
 Promotion may write only to `~/.claude/rules/` and `<project>/.claude/rules/`. Never
 to the global `CLAUDE.md`, which stays brief. Never to Claude Code's native Auto
@@ -305,7 +317,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — thirteen decision records
+- [docs/adr/](./docs/adr/) — fourteen decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 

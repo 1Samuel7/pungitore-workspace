@@ -20,6 +20,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const MARKER = "<!-- pungitore-learning: staged candidates -->";
+const PENDING_LINE = /^<!-- pungitore-learning: pending \d+ -->$/m;
 const STAGING = "staging";
 const PLUGIN_DIRS = path.join(os.homedir(), ".claude", "plugins", "data");
 
@@ -145,6 +146,20 @@ function replaceCandidates(text, candidates) {
   return `${text.slice(0, at + marker.length)}\n${renderCandidates(candidates)}`;
 }
 
+// How many candidates are still waiting is published, so that another plugin
+// can ask whether there is anything to promote without reading this file's
+// format. The count is kept true whenever a candidate changes state: a
+// candidate left pending would be raised again at the next Orientation
+// Command, forever.
+function writeCandidates(file, candidates) {
+  const pending = candidates.filter((candidate) => candidate.status === "pending").length;
+  const line = `<!-- pungitore-learning: pending ${pending} -->`;
+  const withCount = PENDING_LINE.test(file.text)
+    ? file.text.replace(PENDING_LINE, line)
+    : file.text.replace(MARKER, `${MARKER}\n${line}`);
+  fs.writeFileSync(file.path, replaceCandidates(withCount, candidates), "utf8");
+}
+
 // A candidate's id is only unique inside its own session — two sessions both
 // have a C1. The id the model is given is therefore qualified with the
 // session it came from, and a bare id is accepted only when it is
@@ -246,7 +261,7 @@ function commandDismiss(args) {
   if (found.match.status !== "pending") fail(`candidate ${id} is already ${found.match.status}`);
   const reason = typeof args.reason === "string" ? args.reason : "";
   found.match.status = `dismissed${reason ? `: ${reason}` : ""}`;
-  fs.writeFileSync(found.file.path, replaceCandidates(found.file.text, found.candidates), "utf8");
+  writeCandidates(found.file, found.candidates);
   process.stdout.write(`dismissed ${id}\n`);
 }
 
@@ -305,7 +320,7 @@ function commandPromote(args) {
   }
 
   found.match.status = `promoted: ${scope}/${slug}`;
-  fs.writeFileSync(found.file.path, replaceCandidates(found.file.text, found.candidates), "utf8");
+  writeCandidates(found.file, found.candidates);
   process.stdout.write(`promoted ${id} to ${target}\n`);
 }
 

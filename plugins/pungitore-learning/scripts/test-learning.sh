@@ -25,6 +25,13 @@ PROJECT="$WORK/project"
 mkdir -p "$DATA" "$PROJECT"
 export CLAUDE_PLUGIN_DATA="$DATA"
 
+# The Staging Area is found by scanning the plugin data directories, so this
+# suite runs against a home of its own: a candidate left in the real one would
+# make an id ambiguous here, and the failure would look like a bug in the
+# script rather than in the fixture.
+export HOME="$WORK/home"
+mkdir -p "$HOME"
+
 passed=0
 failed=0
 ok()  { passed=$((passed + 1)); printf '  ok   %s\n' "$1"; }
@@ -134,6 +141,32 @@ count="$(printf '%s' "$text" | grep -c '^### C')"
 check "four candidates" "$count" "4"
 if printf '%s' "$text" | grep -q '^### C[0-9]* .* — ok$'; then bad "the acknowledgement was not staged" "it is there"; else ok "the acknowledgement was not staged"; fi
 
+echo "the published count"
+# The Staging Area publishes how many candidates are waiting, so that another
+# plugin can ask "is there anything to promote?" without reading the format of
+# a candidate block. The count is a fact; the block is an accident of layout.
+pending="$(sed -n 's/.*pending \([0-9]*\) -->.*/\1/p' "$STAGED")"
+check "the capture publishes how many are waiting" "$pending" "4"
+
+echo "the core reads the published count"
+# The Orientation Commands trigger the promotion from a fact, and that fact
+# comes from the core's state script. This is the seam between the two
+# plugins, so it is tested from both sides.
+CORE_STATE="$HERE/../../pungitore-core/scripts/workflow-state.sh"
+if [ -f "$CORE_STATE" ]; then
+  FIXHOME="$WORK/home-core"
+  FIXSTAGE="$FIXHOME/.claude/plugins/data/pungitore-learning-pungitore/staging"
+  mkdir -p "$FIXSTAGE"
+  cp "$STAGED" "$FIXSTAGE/sess-1.md"
+  out="$(cd "$PROJECT" && HOME="$FIXHOME" bash "$CORE_STATE" 2>/dev/null | grep '^STAGED:')"
+  check "the state script reports the staged candidates" "$out" "STAGED: pending=4"
+  sed -i 's/pending 4/pending 0/' "$FIXSTAGE/sess-1.md"
+  out="$(cd "$PROJECT" && HOME="$FIXHOME" bash "$CORE_STATE" 2>/dev/null | grep '^STAGED:')"
+  check "the state script reports nothing when nothing waits" "$out" "STAGED: pending=0"
+else
+  bad "the core's state script is there" "not found at $CORE_STATE"
+fi
+
 echo "a session with nothing to say"
 empty="$WORK/empty.jsonl"
 printf '{"type":"user","origin":{"kind":"human"},"timestamp":"t","message":{"role":"user","content":"ok"}}\n' > "$empty"
@@ -156,6 +189,8 @@ check "the promotion says where it went" "$(printf '%s' "$out" | grep -c 'promot
 if [ -f "$PROJECT/.claude/rules/interactive-questions.md" ]; then ok "the rule file was written"; else bad "the rule file was written" "$PROJECT/.claude/rules/interactive-questions.md"; fi
 if grep -q "numbered choice" "$PROJECT/.claude/rules/interactive-questions.md" 2>/dev/null; then ok "the rule holds the text"; else bad "the rule holds the text"; fi
 if grep -q "promoted: project/interactive-questions" "$STAGED"; then ok "the candidate is marked promoted"; else bad "the candidate is marked promoted"; fi
+pending="$(sed -n 's/.*pending \([0-9]*\) -->.*/\1/p' "$STAGED")"
+check "the published count follows the candidates" "$pending" "3"
 
 echo "the boundaries"
 out="$(node "$STAGING" promote --id C2 --scope home --slug x --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
@@ -180,6 +215,8 @@ if grep -q "dismissed: not a durable rule" "$STAGED"; then ok "the remaining can
 echo "the loop closes"
 out="$(node "$STAGING" list 2>&1)"
 if printf '%s' "$out" | grep -q "pending"; then bad "nothing is left pending" "$out"; else ok "nothing is left pending"; fi
+pending="$(sed -n 's/.*pending \([0-9]*\) -->.*/\1/p' "$STAGED")"
+check "the published count reaches zero when nothing waits" "$pending" "0"
 
 echo "two sessions"
 payload sess-2 | node "$CAPTURE" >/dev/null 2>&1

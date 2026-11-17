@@ -56,8 +56,10 @@ this session, not about how to work. Dismiss them with a short reason.
 **Refuse it.** It is a constraint that admits no exception: *never commit to
 `main`*, *always run the tests before reporting done*. Those belong in a hook,
 not in prose, because prose is a convention and a hook is a guarantee. Do not
-write it as a rule. Say which candidate it is and that it wants a hook — the
-same reasoning behind `pungitore-core`'s Hard Rules.
+write it as a rule. Dismiss it with a reason that says it wants a hook — a
+candidate left waiting would be raised again at the next Orientation Command,
+forever — and say so plainly in your report. That is the one the person most
+needs to hear.
 
 Promote at most five rules in one run. The Staging Area is the blast radius; a
 run that changes everything is a run nobody can review.
@@ -115,6 +117,6 @@ of at the start of every session.
 
 ## 5. Report
 
-Say what was promoted and where it went, what was dismissed, and anything you
-refused. If you refused a candidate because it wanted a hook, say so plainly —
-that is the one the person most needs to hear.
+Close with one line: what was promoted and where it went, what was dismissed,
+and anything you refused. If a candidate wanted a hook, name it — that is the
+one the person most needs to hear.

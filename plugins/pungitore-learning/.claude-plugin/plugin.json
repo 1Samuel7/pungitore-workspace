@@ -1,6 +1,6 @@
 {
   "name": "pungitore-learning",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "The Learning Loop: capture at the end of a session, staging in between, promotion into the rules future sessions read.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
