@@ -34,6 +34,9 @@ anything here.
 - `claude plugin details <plugin>` reports the component inventory and the projected
   token cost. Keep it low: a plugin that costs tokens before it is used has not
   earned its place.
+- That inventory counts skills and hooks but not agents: a plugin that ships
+  `agents/` still reports `Agents (0)`. The agent is loaded all the same — the debug
+  log names the file it read — so the count is not evidence that anything is missing.
 - Test behaviour with `claude plugin eval plugins/<name>`; the suites live in
   `evals/`.
 
