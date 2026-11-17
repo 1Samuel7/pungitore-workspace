@@ -2,10 +2,17 @@
 "use strict";
 // capture.js — the deterministic capture.
 //
-// A SessionEnd hook. It reads the session transcript, keeps the statements the
-// person actually typed — at a session or through the command line — and writes
-// them to the Staging Area. No model, no network, and no failure worth blocking
-// a shutdown for.
+// A Stop hook and a SessionEnd hook. It reads the session transcript, keeps the
+// statements the person actually typed — at a session or through the command
+// line — and writes them to the Staging Area. No model, no network, and no
+// failure worth blocking a shutdown for.
+//
+// The capture runs at both ends because a session that is cut off mid-turn
+// never reaches its end: the SessionEnd hook does not fire, and the
+// statements of that session are lost without a word. Running at the end of
+// every turn means an abrupt exit loses at most the turn that was running.
+// The file of a session is written once and added to, so a statement is
+// staged once however many times the capture runs.
 //
 // The split is deliberate (ADR-0010). Deciding whether a statement is a durable
 // rule costs tokens and needs judgement, so it happens later, in promotion.
@@ -221,19 +228,84 @@ function stagingDir(dataDir) {
   return path.join(dataDir, STAGING);
 }
 
-function render(sessionId, cwd, transcriptPath, statements, capturedAt) {
-  const lines = [MARKER, pendingMarker(statements.length), "", `# Candidate lessons — session ${sessionId}`, ""];
+// A candidate block:
+//   ### C1 — 2026-11-17T02:02:25Z — pending
+//   the statement, over as many lines as it takes
+function parseCandidates(text) {
+  const candidates = [];
+  const lines = text.split("\n");
+  let current = null;
+  for (const line of lines) {
+    const heading = /^### (C\d+) — (.*?) — (.*)$/.exec(line);
+    if (heading) {
+      if (current) candidates.push(current);
+      current = { id: heading[1], timestamp: heading[2], status: heading[3], body: [] };
+      continue;
+    }
+    if (current) current.body.push(line);
+  }
+  if (current) candidates.push(current);
+  return candidates.map((candidate) => ({
+    ...candidate,
+    body: candidate.body.join("\n").trim(),
+  }));
+}
+
+// The statement as it is written down: the source it came from, and the
+// words themselves.
+function renderStatement(statement) {
+  const prefix = statement.from === "command" ? "(command) " : statement.from === "sdk" ? "(sdk) " : "";
+  return prefix + statement.text;
+}
+
+function renderCandidates(candidates) {
+  return candidates
+    .map((candidate) => `### ${candidate.id} — ${candidate.timestamp} — ${candidate.status}\n${candidate.body}\n`)
+    .join("\n");
+}
+
+// The file of a session that has already been staged, with its candidates.
+function readStaged(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+  if (!text.includes(MARKER)) return null;
+  return { text, candidates: parseCandidates(text) };
+}
+
+// A capture that runs more than once in a session — at the end of a turn and
+// again at the end of the session — must not stage a statement twice, and
+// must not hand a resolved candidate back to the queue. The candidates that
+// are already in the file are therefore kept as they are, and only the
+// statements that are not in it yet are added.
+function merge(staged, statements) {
+  const known = new Set((staged ? staged.candidates : []).map((candidate) => candidate.body));
+  const fresh = statements.filter((statement) => !known.has(renderStatement(statement)));
+  const candidates = (staged ? staged.candidates : []).slice();
+  const base = candidates.length;
+  fresh.forEach((statement, index) => {
+    candidates.push({
+      id: `C${base + index + 1}`,
+      timestamp: statement.timestamp || "",
+      status: "pending",
+      body: renderStatement(statement),
+    });
+  });
+  return { candidates, fresh };
+}
+
+function render(sessionId, cwd, transcriptPath, candidates, capturedAt) {
+  const pending = candidates.filter((candidate) => candidate.status === "pending").length;
+  const lines = [MARKER, pendingMarker(pending), "", `# Candidate lessons — session ${sessionId}`, ""];
   lines.push(`- cwd: ${cwd || ""}`);
   lines.push(`- captured: ${capturedAt}`);
   lines.push(`- source: ${transcriptPath || ""}`);
-  lines.push(`- statements: ${statements.length}`);
+  lines.push(`- statements: ${candidates.length}`);
   lines.push("", "## Candidates", "");
-  statements.forEach((statement, index) => {
-    lines.push(`### C${index + 1} — ${statement.timestamp || ""} — pending`);
-    const prefix = statement.from === "command" ? "(command) " : statement.from === "sdk" ? "(sdk) " : "";
-    lines.push(prefix + statement.text);
-    lines.push("");
-  });
+  lines.push(renderCandidates(candidates));
   return lines.join("\n");
 }
 
@@ -302,10 +374,17 @@ async function main() {
   try {
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${sessionId}.md`);
+    const staged = readStaged(file);
+    const { candidates, fresh } = merge(staged, statements);
+    if (fresh.length === 0) {
+      // Nothing new since the last capture: the file already says it.
+      process.stderr.write("[pungitore] nothing new to stage\n");
+      process.exit(0);
+    }
     const capturedAt = new Date().toISOString();
-    fs.writeFileSync(file, render(sessionId, cwd, transcriptPath, statements, capturedAt), "utf8");
+    fs.writeFileSync(file, render(sessionId, cwd, transcriptPath, candidates, capturedAt), "utf8");
     prune(dataDir, 60);
-    process.stderr.write(`[pungitore] staged ${statements.length} statement(s) from ${sessionId}\n`);
+    process.stderr.write(`[pungitore] staged ${fresh.length} statement(s) from ${sessionId}\n`);
   } catch (err) {
     process.stderr.write(`[pungitore] could not stage: ${err.message}\n`);
   }

@@ -230,6 +230,35 @@ out="$(node "$STAGING" promote --id "sess-2#C1" --scope project --slug qualified
 check "the qualified id promotes the candidate it names" "$?" "0"
 if [ -f "$PROJECT/.claude/rules/qualified.md" ]; then ok "the qualified rule was written"; else bad "the qualified rule was written"; fi
 
+echo "the capture runs more than once"
+# The capture runs at the end of every turn as well as at the end of the
+# session, so it has to be safe to run again: a statement is staged once,
+# and a candidate that promotion has already resolved is not handed back to
+# the queue.
+LATER="$WORK/transcript-later.jsonl"
+cat "$TRANSCRIPT" > "$LATER"
+python3 -I - "$LATER" <<'PY'
+import json, sys
+with open(sys.argv[1], "a") as fh:
+    fh.write(json.dumps({
+        "type": "user", "origin": {"kind": "human"}, "timestamp": "2026-11-17T02:10:00.000Z",
+        "message": {"role": "user", "content": "the next action belongs in the panel, not in a menu"},
+    }) + "\n")
+PY
+
+before="$(cat "$STAGED")"
+out="$(printf '{"session_id":"sess-1","transcript_path":"%s","cwd":"%s"}' "$TRANSCRIPT" "$PROJECT" | node "$CAPTURE" 2>&1)"
+check "a second capture with nothing new says so" "$(printf '%s' "$out" | grep -c 'nothing new to stage')" "1"
+check "a second capture leaves the file alone" "$(cat "$STAGED")" "$before"
+check "the resolved candidates are still resolved" "$(printf '%s' "$before" | grep -c 'promoted: project/interactive-questions')" "1"
+
+out="$(printf '{"session_id":"sess-1","transcript_path":"%s","cwd":"%s"}' "$LATER" "$PROJECT" | node "$CAPTURE" 2>&1)"
+check "a later capture stages the new statement" "$(printf '%s' "$out" | grep -c 'staged 1 statement')" "1"
+text="$(cat "$STAGED")"
+if printf '%s' "$text" | grep -qF "the next action belongs in the panel, not in a menu"; then ok "the new statement is in the file"; else bad "the new statement is in the file"; fi
+if printf '%s' "$text" | grep -q "promoted: project/interactive-questions"; then ok "the promoted candidate was not handed back"; else bad "the promoted candidate was not handed back"; fi
+check "one candidate waits" "$(sed -n 's/.*pending \([0-9]*\) -->.*/\1/p' "$STAGED")" "1"
+
 echo "the scripts run on their own"
 if [ -x "$STAGING" ] && "$STAGING" list >/dev/null 2>&1; then ok "staging.js runs when it is called directly"; else bad "staging.js runs when it is called directly"; fi
 

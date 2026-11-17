@@ -5,7 +5,7 @@
     "name": "Marcos Nicolas Pungitore"
   },
   "description": "Personal Claude Code workflow: a guided development lifecycle, a bridge to Herdr, and an automatic learning loop.",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "allowCrossMarketplaceDependenciesOn": [
     "claude-plugins-official"
   ],
@@ -26,7 +26,7 @@
       "name": "pungitore-learning",
       "source": "./plugins/pungitore-learning",
       "description": "The Learning Loop: capture, staging and promotion of lessons learned in a session.",
-      "version": "0.3.0"
+      "version": "0.4.0"
     }
   ]
 }
