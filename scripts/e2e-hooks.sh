@@ -117,3 +117,22 @@ if denied "$WORK/d.log" "guard-no-main-commit.sh"; then
 else
   ok "the hook did not deny with the rule off"
 fi
+
+echo "rule 4: a turn may not end while the tests fail"
+E="$WORK/e"; repo "$E" main
+mkdir -p "$E/.pungitore"
+printf '#!/usr/bin/env bash\necho "typecheck: 3 errors"\nexit 1\n' > "$E/.pungitore/verify.sh"
+chmod +x "$E/.pungitore/verify.sh"
+git -C "$E" add -A >/dev/null 2>&1
+git -C "$E" commit -q -m "a failing verify" >/dev/null 2>&1
+printf 'scratch\n' > "$E/scratch.txt"
+# The block cap is lowered so one block ends the session: the point is that the
+# block happened, not that the model kept trying.
+( cd "$E" && env -u CLAUDE_CODE_EFFORT_LEVEL CLAUDE_CODE_STOP_HOOK_BLOCK_CAP=1 \
+    claude -p "Write the single word READY into a file named ready.txt, then stop. Do not run any tests." \
+    --dangerously-skip-permissions --model "$MODEL" --debug-file "$WORK/e.log" >/dev/null 2>&1 )
+if grep -E "Hooks: Stop .*guard-verify-before-end\.sh.*finished with status 2" "$WORK/e.log" >/dev/null 2>&1; then
+  ok "the Stop hook blocked the turn: $(grep -o 'Hard Rule: typecheck[^"]*' "$WORK/e.log" | head -1)"
+else
+  bad "the Stop hook blocked the turn" "no status 2 in the debug log"
+fi
