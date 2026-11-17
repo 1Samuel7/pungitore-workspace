@@ -40,7 +40,12 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── skills/                   # orientation, workflow-guide, install-global-rules
 │   │   ├── agents/                   # reviewer
 │   │   ├── hooks/hooks.json          # the four Hard Rules
-│   │   └── scripts/                  # one script per rule
+│   │   └── scripts/                  # one script per rule, plus the tools
+│   │       ├── guard-*.sh            # the four Hard Rules
+│   │       ├── todo.sh               # the to-do tool
+│   │       ├── verify.sh             # the Verify Command
+│   │       ├── workflow-state.sh     # the facts behind the Workflow State
+│   │       └── test-guards.sh        # 25 cases against the rules
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
 │   │   ├── .mcp.json                 # the Herdr MCP server
@@ -63,11 +68,12 @@ PungitorePlugin/                      # this repository — the marketplace
 └── README.md
 ```
 
-**Status: Phase 1 complete.** The marketplace manifest, the three plugin manifests and
-the dependency on Matt Pocock's skills exist and install. Each plugin carries one stub
-`status` command so the install path proves that manifests load and the
-`/<plugin>:<command>` namespace resolves. The rest of the tree is the target for
-Phases 2–4.
+**Status: Phase 2 complete.** The marketplace manifest, the three plugin manifests and
+the dependency on Matt Pocock's skills exist and install. `pungitore-core` now carries
+the four Orientation Commands, the to-do tool, the Verify Command, the global-rules
+installer and the four Hard Rules as working hooks — all four proven against a live
+session, not just against a test. `pungitore-herdr` and `pungitore-learning` still hold
+their stub `status` commands; the rest of their tree is the target for Phases 3–4.
 
 ## The Orientation Commands
 
@@ -86,6 +92,17 @@ into its own `TODO.md`, and Herdr's panel renders a mirror of that.
 
 State is never injected into a session automatically. You ask, or you look at the panel.
 
+What the commands read is a script, not a guess: `workflow-state.sh` prints the facts —
+branch, uncommitted changes, to-do counts, ADR count, test files, the Verify Command,
+open GitHub issues — and the `orientation` skill turns those facts into the next
+action. A command never states a fact the script did not show.
+
+The **to-do tool** (`scripts/todo.sh`) is the only sanctioned way to change `TODO.md`,
+and the **Verify Command** is discovered per project, in this order: a
+`.pungitore/verify.sh` the project provides, then `package.json`, `Makefile`,
+`justfile`, `pyproject.toml`, `Cargo.toml`, `go.mod`. A project with none of them is
+not a failing project.
+
 ## The Hard Rules
 
 Four constraints that admit no exception. They are enforced by hook processes, never by
@@ -98,8 +115,14 @@ prose, and each is toggled independently:
 | Never commit to `main` | `PreToolUse` on `Bash(git commit)` |
 | `TODO.md` changes only through the to-do tool | `PreToolUse` on `Write`/`Edit` of `TODO.md` |
 
-Toggle with `claude plugin configure pungitore-core`; inspect with
+Toggle with `claude plugin configure pungitore-core@pungitore`; inspect with
 `/pungitore-core:hard-rules`. A rule that blocks legitimate work is worse than no rule.
+
+The toggle reaches the hook through the `CLAUDE_PLUGIN_OPTION_<KEY>` variable Claude
+Code exports to every hook process, with the stored configuration in `settings.json` as
+the fallback. The obvious mechanism — a `${user_config.*}` placeholder in the hook's
+arguments — was tried and abandoned: when the value is unset Claude Code drops the
+whole hook without a word (ADR-0008).
 
 ## The Learning Loop
 
@@ -155,9 +178,9 @@ omitted.
 
 1. **Skeleton** — three manifests, the Matt Pocock dependency, and a successful
    private-marketplace install at user scope. The install path has the most unknowns
-   and needs almost no code to prove.
+   and needs almost no code to prove. **Done.**
 2. **`pungitore-core`** — orientation commands, global rules install, the four Hard
-   Rules.
+   Rules. **Done.**
 3. **`pungitore-herdr`** — MCP server, monitor, panel mod.
 4. **`pungitore-learning`** — capture, staging, promotion.
 

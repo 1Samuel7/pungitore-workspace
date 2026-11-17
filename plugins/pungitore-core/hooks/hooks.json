@@ -7,13 +7,13 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard-no-secrets.sh",
-            "args": ["${user_config.noSecretFiles}"],
+            "args": [],
             "timeout": 10
           },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard-todo-md.sh",
-            "args": ["${user_config.todoMdThroughTool}"],
+            "args": [],
             "timeout": 10
           }
         ]
@@ -24,7 +24,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard-no-main-commit.sh",
-            "args": ["${user_config.noCommitToMain}"],
+            "args": [],
             "timeout": 10
           }
         ]
@@ -36,7 +36,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard-verify-before-end.sh",
-            "args": ["${user_config.verifyBeforeEnd}"],
+            "args": [],
             "timeout": 600
           }
         ]

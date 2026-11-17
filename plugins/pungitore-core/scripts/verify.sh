@@ -3,6 +3,7 @@
 #
 #   verify.sh --print   print the commands that would run, then exit
 #   verify.sh           run them; exit non-zero on the first failure
+#   verify.sh <dir>     look in <dir> instead of the current directory
 #
 # Discovery, first match wins:
 #   .pungitore/verify.sh    an executable script the project provides
@@ -20,7 +21,10 @@
 # than no rule at all.
 set -uo pipefail
 
-workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
+workdir="$PWD"
+if [ "${1:-}" != "" ] && [ "${1:-}" != "--print" ]; then
+  workdir="$1"
+fi
 cd "$workdir" 2>/dev/null || exit 0
 
 CMDS=()

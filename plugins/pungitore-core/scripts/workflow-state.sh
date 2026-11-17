@@ -8,7 +8,7 @@
 # Output is meant to be read by a model, so it is short and flat.
 set -uo pipefail
 
-workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
+workdir="$PWD"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$workdir" 2>/dev/null || { echo "PROJECT: (no directory)"; exit 0; }
 

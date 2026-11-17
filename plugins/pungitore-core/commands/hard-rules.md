@@ -10,8 +10,10 @@ independently through the plugin's own configuration.
 Run:
 
 ```bash
-claude plugin configure pungitore-core --json
+claude plugin configure pungitore-core@pungitore --json
 ```
+
+The plugin id is `name@marketplace`; the bare name is rejected.
 
 Report one line per rule — the rule, whether it is on, and what it does:
 
@@ -22,10 +24,18 @@ Report one line per rule — the rule, whether it is on, and what it does:
 | `noCommitToMain` | `git commit` on `main` or `master` is denied. |
 | `todoMdThroughTool` | Editing `TODO.md` by hand is denied; the to-do tool writes it. |
 
-Then give the command that changes one, and say that it is interactive:
+Then give the two ways to change one, and say that both need a restart to apply:
 
 ```bash
-claude plugin configure pungitore-core
+claude plugin configure pungitore-core@pungitore
 ```
+
+is interactive. For a single option, without a prompt:
+
+```bash
+echo '{"noSecretFiles":"false"}' | claude plugin configure pungitore-core@pungitore --values-stdin
+```
+
+The key is the option name and the value is the string `"true"` or `"false"`.
 
 Report only. Change nothing.

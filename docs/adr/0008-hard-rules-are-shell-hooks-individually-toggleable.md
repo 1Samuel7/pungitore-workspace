@@ -9,8 +9,14 @@ the in-process runtime a Mod introduces, and a failing script produces a message
 rather than a dead session.
 
 Each rule is switched independently through a `userConfig` boolean in the plugin
-manifest, read by the hook through `${user_config.*}` in exec-form arguments and
-edited with `claude plugin configure <plugin>`. A read-only `/pungitore-core:hard-rules`
-command reports the current state. Toggleability is a requirement rather than a
-convenience: a rule that blocks legitimate work is worse than no rule at all, and each
-of the four has a legitimate reason to be off in a given repository.
+manifest, edited with `claude plugin configure <plugin>@<marketplace>`. The hook reads
+the toggle from the `CLAUDE_PLUGIN_OPTION_<KEY>` environment variable that Claude Code
+exports to every hook process, and falls back to the stored configuration in
+`settings.json`. The obvious mechanism — a `${user_config.*}` placeholder in the
+hook's `args` — was tried and abandoned: when the placeholder's value is unset Claude
+Code drops the whole hook without a word, so a rule that was supposed to be off
+silently stopped existing, and the same thing happens to a rule that was supposed to be
+on. A read-only `/pungitore-core:hard-rules` command reports the current state.
+Toggleability is a requirement rather than a convenience: a rule that blocks legitimate
+work is worse than no rule at all, and each of the four has a legitimate reason to be
+off in a given repository.

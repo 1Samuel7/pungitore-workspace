@@ -77,6 +77,17 @@ Herdr's on-screen copy of a repository's canonical `TODO.md`. The repository hol
 the truth; Herdr holds the view.
 _Avoid_: sync, projection, replica
 
+**To-do Tool**:
+The one sanctioned way to change a repository's `TODO.md`. Editing the file by
+hand is a Hard Rule violation, because the tool is what keeps the To-do Mirror
+consistent with the truth.
+_Avoid_: todo script, checklist manager
+
+**Verify Command**:
+The command a project declares to mean "typecheck and tests pass". A project
+without one is not a failing project, so Hard Rule 4 never blocks it.
+_Avoid_: build, check, test suite
+
 **Deferred Tool**:
 A third-party tool that was considered and deliberately not adopted yet, recorded
 together with the condition that would make us adopt it.

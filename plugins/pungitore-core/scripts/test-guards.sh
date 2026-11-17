@@ -5,6 +5,11 @@
 # checks what comes back. A rule that blocks legitimate work is worse than no
 # rule at all, so the "must allow" cases matter as much as the "must deny" ones.
 #
+# The toggles are set through $CLAUDE_PLUGIN_OPTION_<KEY>, which is how
+# Claude Code exports them to a hook process. The settings fallback is
+# neutralised with CLAUDE_CONFIG_DIR so the machine's own settings cannot
+# influence a test.
+#
 #   bash plugins/pungitore-core/scripts/test-guards.sh
 set -uo pipefail
 
@@ -12,18 +17,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+export CLAUDE_CONFIG_DIR="$WORK/empty-config"
+mkdir -p "$CLAUDE_CONFIG_DIR"
+
 pass=0
 fail=0
 
-ok()   { pass=$((pass + 1)); printf '  ok   %s\n' "$1"; }
-bad()  { fail=$((fail + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; }
+ok()  { pass=$((pass + 1)); printf '  ok   %s\n' "$1"; }
+bad() { fail=$((fail + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; }
 
-# check <label> <expect: deny|allow> <script> <hook json> [args...]
+# check <label> <expect: deny|allow> <script> <hook json> [VAR=VALUE ...]
 check() {
   local label="$1" expect="$2" script="$3" json="$4"
   shift 4
   local out rc
-  out="$(printf '%s' "$json" | bash "$SCRIPT_DIR/$script" "$@" 2>/dev/null)"
+  out="$(printf '%s' "$json" | env "$@" bash "$SCRIPT_DIR/$script" 2>/dev/null)"
   rc=$?
   if [ "$expect" = "deny" ]; then
     if printf '%s' "$out" | grep -q '"permissionDecision":"deny"'; then
@@ -58,15 +66,13 @@ check "TODO.md.bak is allowed"         allow guard-todo-md.sh '{"tool_name":"Wri
 check "README.md is allowed"           allow guard-todo-md.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/README.md"}}'
 
 echo "rule 3: never commit to main"
-mkdir -p "$WORK/repo" && cd "$WORK/repo" && git init -q -b main . && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-cd "$WORK/repo" && git checkout -q -b feature/x
-cd "$WORK" || exit 1
+mkdir -p "$WORK/repo" && git -C "$WORK/repo" init -q -b main . && git -C "$WORK/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git -C "$WORK/repo" checkout -q -b feature/x
 
-check "commit on a feature branch is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"}}'
-check "a command that is not a commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git status"}}'
+check "commit on a feature branch is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/repo"'"}'
+check "a command that is not a commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"'"$WORK/repo"'"}'
 
-# on main the same command must be denied
-out="$(cd "$WORK/repo" && git checkout -q main && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"}}' | CLAUDE_PROJECT_DIR="$WORK/repo" bash "$SCRIPT_DIR/guard-no-main-commit.sh" 2>/dev/null)"
+out="$(cd "$WORK/repo" && git checkout -q main && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/repo"'"}' | env bash "$SCRIPT_DIR/guard-no-main-commit.sh" 2>/dev/null)"
 if printf '%s' "$out" | grep -q '"permissionDecision":"deny"'; then
   ok "commit on main is denied"
 else
@@ -81,9 +87,8 @@ git -C "$WORK/failing" init -q -b main . 2>/dev/null
 git -C "$WORK/failing" add -A >/dev/null 2>&1
 git -C "$WORK/failing" -c user.email=t@t -c user.name=t commit -q -m init >/dev/null 2>&1
 
-# a dirty tree with a failing verify must block the turn
 touch "$WORK/failing/changed.txt"
-out="$(printf '%s' '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$WORK/failing" bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
+out="$(printf '%s' '{"stop_hook_active":false,"cwd":"'"$WORK/failing"'"}' | env bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
 rc=$?
 if [ "$rc" -eq 2 ]; then
   ok "failing verify blocks the turn (exit 2)"
@@ -93,7 +98,7 @@ fi
 
 printf '#!/usr/bin/env bash\necho "typecheck: ok"\nexit 0\n' > "$WORK/failing/.pungitore/verify.sh"
 chmod +x "$WORK/failing/.pungitore/verify.sh"
-out="$(printf '%s' '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$WORK/failing" bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
+out="$(printf '%s' '{"stop_hook_active":false,"cwd":"'"$WORK/failing"'"}' | env bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then
   ok "passing verify lets the turn end"
@@ -101,7 +106,7 @@ else
   bad "passing verify lets the turn end" "rc=$rc out=${out:-<nothing>}"
 fi
 
-out="$(printf '%s' '{"stop_hook_active":true}' | CLAUDE_PROJECT_DIR="$WORK/failing" bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
+out="$(printf '%s' '{"stop_hook_active":true,"cwd":"'"$WORK/failing"'"}' | env bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then
   ok "already-blocked turn is not blocked again"
@@ -109,7 +114,6 @@ else
   bad "already-blocked turn is not blocked again" "rc=$rc"
 fi
 
-# a clean tree has nothing to verify, even when verify would fail
 rm -f "$WORK/failing/changed.txt"
 git -C "$WORK/failing" add -A >/dev/null 2>&1
 git -C "$WORK/failing" -c user.email=t@t -c user.name=t commit -q -m clean >/dev/null 2>&1
@@ -117,7 +121,7 @@ printf '#!/usr/bin/env bash\nexit 1\n' > "$WORK/failing/.pungitore/verify.sh"
 chmod +x "$WORK/failing/.pungitore/verify.sh"
 git -C "$WORK/failing" add -A >/dev/null 2>&1
 git -C "$WORK/failing" -c user.email=t@t -c user.name=t commit -q -m failing-verify >/dev/null 2>&1
-out="$(printf '%s' '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$WORK/failing" bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
+out="$(printf '%s' '{"stop_hook_active":false,"cwd":"'"$WORK/failing"'"}' | env bash "$SCRIPT_DIR/guard-verify-before-end.sh" 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then
   ok "clean tree is not verified"
@@ -126,11 +130,11 @@ else
 fi
 
 echo "the toggle"
-check "toggle off lets the secret through" allow guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env"}}' false
-check "toggle on still denies"               deny  guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env"}}' true
+check "toggle off lets the secret through" allow guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env"}}' CLAUDE_PLUGIN_OPTION_NOSECRETFILES=false
+check "toggle on still denies"               deny  guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env"}}' CLAUDE_PLUGIN_OPTION_NOSECRETFILES=true
 check "no toggle means the rule is on"       deny  guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env"}}'
-check "toggle off lets TODO.md through"      allow guard-todo-md.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/TODO.md"}}' false
-check "toggle off lets the commit through"   allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"}}' false
+check "toggle off lets TODO.md through"      allow guard-todo-md.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/TODO.md"}}' CLAUDE_PLUGIN_OPTION_TODOMDTHROUGHTOOL=false
+check "toggle off lets the commit through"   allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m wip"},"cwd":"'"$WORK/repo"'"}' CLAUDE_PLUGIN_OPTION_NOCOMMITTOMAIN=false
 
 echo
 echo "passed: $pass   failed: $fail"

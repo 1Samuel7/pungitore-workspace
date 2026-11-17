@@ -6,15 +6,17 @@
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-field.sh
+. "$HOOK_DIR/hook-field.sh"
+hook_input_init
 
-# The toggle arrives as the first argument, substituted from ${user_config.*}.
-# An empty argument means the rule is on: the manifest's default is true.
-toggle="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+# The toggle is read from the plugin's configuration, not from an argument.
+toggle="$("$HOOK_DIR/toggle.sh" noCommitToMain 2>/dev/null || echo true)"
 case "$toggle" in
   false | 0 | off | no) exit 0 ;;
 esac
 
-command_line="$("$HOOK_DIR/_hook_input.py" tool_input.command 2>/dev/null || true)"
+command_line="$(hook_field tool_input.command)"
 [ -n "$command_line" ] || exit 0
 
 # Only `git commit` is in scope. Pushing to main is a different question and is
@@ -23,7 +25,10 @@ if ! printf '%s' "$command_line" | grep -Eq '(^|[^[:alnum:]_-])git[[:space:]]+(-
   exit 0
 fi
 
-workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
+# `cwd` is where Claude is working now; CLAUDE_PROJECT_DIR is where the
+# session started. The branch that matters is the one in the working directory.
+workdir="$(hook_field cwd)"
+[ -n "$workdir" ] || workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
 branch="$(git -C "$workdir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 
 case "$branch" in

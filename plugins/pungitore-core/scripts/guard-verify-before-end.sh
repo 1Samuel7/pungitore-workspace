@@ -14,18 +14,23 @@
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-field.sh
+. "$HOOK_DIR/hook-field.sh"
+hook_input_init
 
-# The toggle arrives as the first argument, substituted from ${user_config.*}.
-# An empty argument means the rule is on: the manifest's default is true.
-toggle="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+# The toggle is read from the plugin's configuration, not from an argument.
+toggle="$("$HOOK_DIR/toggle.sh" verifyBeforeEnd 2>/dev/null || echo true)"
 case "$toggle" in
   false | 0 | off | no) exit 0 ;;
 esac
 
-active="$("$HOOK_DIR/_hook_input.py" stop_hook_active 2>/dev/null || true)"
+active="$(hook_field stop_hook_active)"
 [ "$active" = "true" ] && exit 0
 
-workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
+# `cwd` is where Claude is working now; CLAUDE_PROJECT_DIR is where the
+# session started. The verify command belongs to the working directory.
+workdir="$(hook_field cwd)"
+[ -n "$workdir" ] || workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
 cd "$workdir" 2>/dev/null || exit 0
 
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -33,7 +38,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   [ "${changes:-0}" -eq 0 ] && exit 0
 fi
 
-output="$("$HOOK_DIR/verify.sh" 2>&1)"
+output="$("$HOOK_DIR/verify.sh" "$workdir" 2>&1)"
 status=$?
 
 [ "$status" -eq 0 ] && exit 0

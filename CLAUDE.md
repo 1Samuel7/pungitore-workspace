@@ -47,9 +47,12 @@ anything here.
   commands, MCP server arguments and skill bodies.
 - A plugin cannot ship rules. Rules go in `~/.claude/rules/` or
   `<project>/.claude/rules/`, written by a command.
-- Hook output reaches the model only on `UserPromptSubmit`, `UserPromptExpansion`,
-  `SessionStart` and `PostModelSwitch`. Anywhere else, stdout and stderr go to the
-  user or the log.
+- Hook output reaches the model in three ways: plain stdout on `UserPromptSubmit`,
+  `UserPromptExpansion`, `SessionStart` and `PostModelSwitch`; structured
+  `hookSpecificOutput.additionalContext` on any event that supports it, including
+  `PreToolUse`, `PostToolUse` and `Stop`; and stderr whenever the hook exits 2 on a
+  blocking event, where the stderr becomes the reason Claude is given. Anywhere else,
+  stdout and stderr go to the user or the debug log.
 - Every skill, command and agent declares its own `effort:`. The provider defaults
   to `max` when the field is omitted, so an undeclared component is the expensive
   one. Nothing may set `CLAUDE_CODE_EFFORT_LEVEL` in an environment layer: it

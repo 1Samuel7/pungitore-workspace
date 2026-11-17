@@ -11,7 +11,7 @@
 # Herdr's panel renders consistent.
 set -uo pipefail
 
-workdir="${CLAUDE_PROJECT_DIR:-$PWD}"
+workdir="$PWD"
 todo="$workdir/TODO.md"
 
 usage() {
