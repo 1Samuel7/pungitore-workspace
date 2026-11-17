@@ -45,22 +45,30 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │       ├── todo.sh               # the to-do tool
 │   │       ├── verify.sh             # the Verify Command
 │   │       ├── workflow-state.sh     # the facts behind the Workflow State
-│   │       └── test-guards.sh        # 25 cases against the rules
+│   │       └── test-guards.sh        # 28 cases against the rules
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
 │   │   ├── .mcp.json                 # the Herdr MCP server
-│   │   ├── server/index.js           # zero-dependency MCP over stdio, wraps `hc connect`
+│   │   ├── server/
+│   │   │   ├── index.js              # the MCP server — zero dependencies
+│   │   │   ├── herdr.js              # the JSON-RPC client for `hc connect`
+│   │   │   └── agent-watch.js        # the monitor
 │   │   ├── monitors/monitors.json    # experimental.monitors — `hc events`
-│   │   ├── commands/                 # panel.md, todo.md
-│   │   └── mod/                      # the Herdr mod source (deployed to ~/.config/herdr-app/mods/)
+│   │   ├── commands/                 # status.md, start.md, install-mod.md
+│   │   ├── mod/                      # the Herdr mod source (deployed to ~/.config/herdr-app/mods/)
+│   │   │   └── jsconfig.json         # how the editor resolves Herdr's modules
+│   │   └── scripts/                  # install-mod.sh, test-mod.mjs
 │   └── pungitore-learning/
 │       ├── .claude-plugin/plugin.json
-│       ├── commands/promote.md
-│       ├── skills/                   # reflect, promote
+│       ├── commands/                 # promote.md, status.md
+│       ├── skills/promote/SKILL.md   # the judge
 │       ├── hooks/hooks.json          # SessionEnd capture
-│       └── scripts/                  # capture.js, promote.js
+│       └── scripts/
+│           ├── capture.js            # the deterministic capture
+│           ├── staging.js            # list, rules, promote, dismiss
+│           └── test-learning.sh      # 35 cases against the loop
 ├── docs/
-│   ├── adr/                          # 12 decision records
+│   ├── adr/                          # 13 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── evals/                            # claude plugin eval suites
 ├── CLAUDE.md                         # how to work in this repository
@@ -68,12 +76,14 @@ PungitorePlugin/                      # this repository — the marketplace
 └── README.md
 ```
 
-**Status: Phase 2 complete.** The marketplace manifest, the three plugin manifests and
-the dependency on Matt Pocock's skills exist and install. `pungitore-core` now carries
-the four Orientation Commands, the to-do tool, the Verify Command, the global-rules
+**Status: Phase 4 complete.** The marketplace manifest, the three plugin manifests and
+the dependency on Matt Pocock's skills exist and install. `pungitore-core` carries the
+four Orientation Commands, the to-do tool, the Verify Command, the global-rules
 installer and the four Hard Rules as working hooks — all four proven against a live
-session, not just against a test. `pungitore-herdr` and `pungitore-learning` still hold
-their stub `status` commands; the rest of their tree is the target for Phases 3–4.
+session, not just against a test. `pungitore-herdr` carries the MCP server, the live
+monitor and the panel mod, all three running against the real Herdr. `pungitore-learning`
+carries the capture hook, the Staging Area and the promotion skill, with the capture
+run against real transcripts rather than only against a fixture.
 
 ## The Orientation Commands
 
@@ -130,10 +140,22 @@ whole hook without a word (ADR-0008).
 session ends ──▶ capture (script, no model) ──▶ Staging Area ──▶ promotion (skill) ──▶ rules
 ```
 
-Capture is a deterministic `SessionEnd` hook that reads the transcript. Promotion runs
-as a skill when you next invoke an Orientation Command. The Staging Area lives in
-`${CLAUDE_PLUGIN_DATA}`, which survives plugin updates; `${CLAUDE_PLUGIN_ROOT}` does
-not.
+**Capture** is a deterministic `SessionEnd` hook that reads the session transcript and
+writes the statements you typed to the Staging Area. No model, no network, and no
+failure worth blocking a shutdown for. It keeps the turns that came from you — whether
+you typed them at a session or submitted them through the command line — and drops
+everything the harness said in your name: tool results, injected reminders, skill
+bodies, image notices, interruption notices, and slash commands (whose *arguments* are
+yours and are kept).
+
+It errs towards keeping. A statement it wrongly keeps costs a few tokens at promotion
+time; one it wrongly drops is a lesson that never exists (ADR-0010).
+
+**Promotion** is a skill — `/pungitore-learning:promote` — that judges each candidate
+as *promote*, *dismiss* or *refuse*, and writes at most five rules a run. *Refuse* is
+for a candidate that wants to be a hook: a constraint that admits no exception is not
+a rule, it is code (ADR-0008). `/pungitore-learning:status` reports the Staging Area
+and the rules without judging anything.
 
 Promotion may write only to `~/.claude/rules/` and `<project>/.claude/rules/`. Never
 to the global `CLAUDE.md`, which stays brief. Never to Claude Code's native Auto
@@ -141,23 +163,70 @@ Memory, which holds facts about you and the project rather than rules.
 
 Hard Rules are never learned. A rule that admits no exception belongs in a hook.
 
+Three facts about the mechanism, each of which cost something to find:
+
+- **The Staging Area is found by its marker.** It lives in `${CLAUDE_PLUGIN_DATA}`,
+  which survives plugin updates — but that variable is exported only to the plugin's
+  own hooks and MCP servers, never to the commands a skill runs. The two halves of
+  the loop therefore meet at a file that carries a marker comment, which promotion
+  scans for across the plugin data directories (ADR-0013).
+- **A hook's `command` is an executable, not a shell line.** It is spawned directly,
+  so `node "…/capture.js"` fails with `ENOENT` and the quotes become part of the
+  binary's name. The interpreter goes in `command` and the path in `args`.
+- **The capture has to finish inside the shutdown budget.** A `SessionEnd` hook gets
+  about a second and a half, and a plugin hook's own `timeout` does not raise it. The
+  capture therefore reads the transcript in one go rather than streaming it — 1.26 s
+  streamed against 0.87 s read whole on a 36 MB transcript — and then parses only the
+  user turns, which is the only place a statement can be. Narrowing cannot lose a
+  statement, because a statement is never an assistant turn.
+
 ## The Herdr Bridge
 
-Herdr has no HTTP API and no MCP server of its own, so we build the translation layer:
+Herdr has no HTTP API and no MCP server of its own, so we build the translation layer.
+Three pieces, each usable on its own:
 
-- **MCP server** — wraps Herdr's JSON-RPC core (`hc connect`) and exposes tools for
-  listing terminals, reading agent status, creating a tab whose first message is a
-  to-do, and reading and writing the shared document. Degrades quietly when Herdr is
-  not running.
-- **Monitor** — an `experimental.monitors` process subscribes to `hc events`; its stdout
-  reaches Claude as notifications, so Herdr's agent status (`working`, `blocked`,
-  `idle`, `done`) appears live.
-- **Herdr mod** — renders the panel: to-dos mirrored from each repository's `TODO.md`,
-  the current workflow state, and the next action. The mod is the only thing that
-  writes to Herdr's shared state; the running app wins any direct file write.
+**The MCP server** (`server/index.js`) speaks MCP over stdio and forwards to Herdr's
+JSON-RPC core (`hc connect`). It uses nothing outside Node's standard library, so the
+plugin installs without a build step. Six tools:
 
-`herdr-app do tab.new --argv '["claude"]' --task "<text>" --folder <dir>` is the
-primitive that turns a to-do into a running session.
+| Tool | What it does |
+|---|---|
+| `herdr_sessions` | The sessions Herdr is running, each with its agent status and folder |
+| `herdr_read` | What a session is showing right now |
+| `herdr_send` | Types into a session as if a person had, and presses Enter |
+| `herdr_start` | Starts a session and makes a task its first message |
+| `herdr_doc_get` | Reads Herdr's shared document |
+| `herdr_doc_set` | Writes it, versioned |
+
+Every tool degrades quietly: when Herdr is not running the tool answers with a
+sentence saying so and the server stays up, because the plugin is installed at user
+scope and has to load on machines where Herdr does not exist.
+
+**The monitor** (`server/agent-watch.js`) subscribes to Herdr's event feed and prints
+one line when an agent's status changes — `[herdr] t1f idle` — so Herdr's view of the
+other sessions reaches Claude without being asked for. Only changes are printed: the
+first snapshot is the state the world was already in, and reporting it would spend
+context on nothing. It is wired in through `experimental.monitors` in
+`monitors/monitors.json`.
+
+**The panel mod** (`mod/main.js`) is the To-do Mirror: it reads each space's canonical
+`TODO.md` — the repository holds the truth, the panel only shows it — and renders the
+repository, its branch, the agents working in it, and the open to-dos. Clicking a
+to-do starts a Claude session with that to-do as its first message. The mod is
+deployed to `~/.config/herdr-app/mods/pungitore-panel` by `scripts/install-mod.sh`
+(`--remove` takes it away again) and validated with `herdr-app check`.
+
+Two things about the mod are worth writing down, because both cost an hour:
+
+- **The mod API is a generated `herdr.d.ts` and nothing else.** There is no
+  documentation site and no source on disk. `spaces()`, `agents()` and `theme()` are
+  the shapes to check against, and a wrong guess compiles fine and fails at runtime.
+- **A missing pair of parentheses is a runtime error, not a syntax error.**
+  `div().flex_none.text_size(11)` is valid JavaScript that throws "not a function"
+  the moment the view re-renders with real data — inside Herdr, with no stack trace
+  on screen. `scripts/test-mod.mjs` therefore runs the mod against a mock host whose
+  style methods are callable and nothing else, so that mistake fails in a test
+  instead of in the window.
 
 ## Token economics on this machine
 
@@ -181,8 +250,8 @@ omitted.
    and needs almost no code to prove. **Done.**
 2. **`pungitore-core`** — orientation commands, global rules install, the four Hard
    Rules. **Done.**
-3. **`pungitore-herdr`** — MCP server, monitor, panel mod.
-4. **`pungitore-learning`** — capture, staging, promotion.
+3. **`pungitore-herdr`** — MCP server, monitor, panel mod. **Done.**
+4. **`pungitore-learning`** — capture, staging, promotion. **Done.**
 
 This repository builds itself with its own tools from the first commit.
 
@@ -227,7 +296,7 @@ sequence.
 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
-| Herdr's API is documented only in a generated `herdr.d.ts` and `AGENTS.md`; its source is not on disk | The mod may break on a Herdr upgrade | Pin against the shipped version; keep the mod thin |
+| Herdr's API is documented only in a generated `herdr.d.ts` and `AGENTS.md`; its source is not on disk | The mod may break on a Herdr upgrade | Pin against the shipped version; keep the mod thin; run it against a mock host in `test-mod.mjs` before every change |
 | The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
 | The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |
 | `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
@@ -235,7 +304,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — twelve decision records
+- [docs/adr/](./docs/adr/) — thirteen decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 

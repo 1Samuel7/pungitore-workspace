@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# test-learning.sh — the Learning Loop, end to end and offline.
+#
+# The loop has two halves that fail in different ways. Capture has to tell a
+# person's words from the harness's: a transcript is mostly tool results and
+# injected reminders, and a capture that stages those is worse than one that
+# stages nothing. Promotion has to write a rule and refuse to write anywhere
+# else, which is the boundary the whole loop is built around.
+#
+# Both halves are exercised here against a fixture transcript, so the answers
+# are the script's and not a model's.
+#
+#   bash plugins/pungitore-learning/scripts/test-learning.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CAPTURE="$HERE/capture.js"
+STAGING="$HERE/staging.js"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+DATA="$WORK/data"
+PROJECT="$WORK/project"
+mkdir -p "$DATA" "$PROJECT"
+export CLAUDE_PLUGIN_DATA="$DATA"
+
+passed=0
+failed=0
+ok()  { passed=$((passed + 1)); printf '  ok   %s\n' "$1"; }
+bad() { failed=$((failed + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3], got [$2]"; fi; }
+
+# --- the fixture transcript -------------------------------------------------
+
+TRANSCRIPT="$WORK/transcript.jsonl"
+python3 -I - "$TRANSCRIPT" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+rows = [
+    # A person speaking.
+    {"type": "user", "origin": {"kind": "human"}, "turnOrigin": "human",
+     "timestamp": "2026-11-17T02:02:25.641Z",
+     "message": {"role": "user", "content": "ask the questions in the interactive way so I can select them with my keyboard"}},
+    # The harness speaking: a skill body, not the person.
+    {"type": "user", "isMeta": True, "timestamp": "2026-11-17T02:02:25.900Z",
+     "message": {"role": "user", "content": [{"type": "text", "text": "Base directory for this skill: /x\n\nCall the Skill tool twice."}]}},
+    # A tool result: the conversation, not the person.
+    {"type": "user", "toolUseResult": {"stdout": "ok"}, "timestamp": "2026-11-17T02:02:26.000Z",
+     "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}},
+    # A command invocation with a path as its argument.
+    {"type": "user", "origin": {"kind": "human"}, "timestamp": "2026-11-17T02:02:26.500Z",
+     "message": {"role": "user", "content": "<command-message>grill</command-message>\n<command-name>/grill</command-name>\n<command-args>/home/u/book.epub</command-args>"}},
+    # A compaction summary: injected, and long.
+    {"type": "user", "timestamp": "2026-11-17T02:02:27.000Z",
+     "message": {"role": "user", "content": "This session is being continued from a previous conversation that ran out of context.\nSummary:\n1. **Primary Request**: " + "x" * 400}},
+    # An acknowledgement: not a statement.
+    {"type": "user", "origin": {"kind": "human"}, "timestamp": "2026-11-17T02:02:27.500Z",
+     "message": {"role": "user", "content": "ok"}},
+    # A second person speaking, and a repeat of the first.
+    {"type": "user", "origin": {"kind": "human"}, "timestamp": "2026-11-17T02:02:28.000Z",
+     "message": {"role": "user", "content": "always run the typecheck before reporting done"}},
+    {"type": "user", "origin": {"kind": "human"}, "timestamp": "2026-11-17T02:02:29.000Z",
+     "message": {"role": "user", "content": "ask the questions in the interactive way so I can select them with my keyboard"}},
+    # An assistant turn: not the person's words either.
+    {"type": "assistant", "timestamp": "2026-11-17T02:02:30.000Z",
+     "message": {"role": "assistant", "content": [{"type": "text", "text": "Understood, I will ask questions as choices."}]}},
+    # A sidechain: a sub-agent's conversation.
+    {"type": "user", "isSidechain": True, "origin": {"kind": "human"}, "timestamp": "2026-11-17T02:02:31.000Z",
+     "message": {"role": "user", "content": "this is a subagent instruction that should not be staged"}},
+    # A prompt submitted through the command line: a person at a terminal.
+    {"type": "user", "origin": None, "turnOrigin": "sdk", "timestamp": "2026-11-17T02:02:32.000Z",
+     "message": {"role": "user", "content": "always use bun instead of npm"}},
+    # A slash command, rendered with the tags in the other order.
+    {"type": "user", "origin": None, "turnOrigin": "sdk", "timestamp": "2026-11-17T02:02:33.000Z",
+     "message": {"role": "user", "content": "<command-name>/commit</command-name>\n<command-message>commit</command-message>\n<command-args>with a message worth keeping</command-args>"}},
+    # A slash command with no arguments: nothing to keep.
+    {"type": "user", "origin": None, "turnOrigin": "sdk", "timestamp": "2026-11-17T02:02:34.000Z",
+     "message": {"role": "user", "content": "<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}},
+    # The harness speaking in plain sentences.
+    {"type": "user", "isSidechain": False, "timestamp": "2026-11-17T02:02:35.000Z",
+     "message": {"role": "user", "content": "[Request interrupted by user]"}},
+    {"type": "user", "isSidechain": False, "timestamp": "2026-11-17T02:02:36.000Z",
+     "message": {"role": "user", "content": "Base directory for this skill: /tmp/skills/dataviz\n\n# Data Visualization"}},
+    {"type": "user", "isSidechain": False, "timestamp": "2026-11-17T02:02:37.000Z",
+     "message": {"role": "user", "content": "[Image: original 1400x2600, displayed at 1077x2000.]"}},
+]
+with open(path, "w") as fh:
+    for row in rows:
+        fh.write(json.dumps(row) + "\n")
+    # A line that is not JSON at all: it must not stop the run.
+    fh.write("{not json\n")
+PY
+
+payload() {
+  printf '{"session_id":"%s","transcript_path":"%s","cwd":"%s","hook_event_name":"SessionEnd","reason":"other"}' \
+    "$1" "$TRANSCRIPT" "$PROJECT"
+}
+
+echo "capture"
+out="$(payload sess-1 | node "$CAPTURE" 2>&1)"
+check "the capture says what it staged" "$(printf '%s' "$out" | grep -c 'staged 4 statement')" "1"
+
+STAGED="$DATA/staging/sess-1.md"
+if [ -f "$STAGED" ]; then ok "a staging file was written"; else bad "a staging file was written" "$STAGED"; fi
+
+text="$(cat "$STAGED" 2>/dev/null)"
+for needle in \
+  "ask the questions in the interactive way so I can select them with my keyboard" \
+  "always run the typecheck before reporting done" \
+  "(sdk) always use bun instead of npm" \
+  "(command) with a message worth keeping"
+do
+  if printf '%s' "$text" | grep -qF "$needle"; then ok "staged: ${needle:0:40}…"; else bad "staged: ${needle:0:40}…" "not in the staging file"; fi
+done
+
+for needle in \
+  "Call the Skill tool twice" \
+  "tool_result" \
+  "grill" \
+  "This session is being continued" \
+  "this is a subagent instruction" \
+  "I will ask questions as choices" \
+  "Request interrupted by user" \
+  "Base directory for this skill" \
+  "original 1400x2600" \
+  "<command-name>"
+do
+  if printf '%s' "$text" | grep -qF "$needle"; then bad "not staged: ${needle:0:40}…" "it is in the staging file"; else ok "not staged: ${needle:0:40}…"; fi
+done
+
+count="$(printf '%s' "$text" | grep -c '^### C')"
+check "four candidates" "$count" "4"
+if printf '%s' "$text" | grep -q '^### C[0-9]* .* — ok$'; then bad "the acknowledgement was not staged" "it is there"; else ok "the acknowledgement was not staged"; fi
+
+echo "a session with nothing to say"
+empty="$WORK/empty.jsonl"
+printf '{"type":"user","origin":{"kind":"human"},"timestamp":"t","message":{"role":"user","content":"ok"}}\n' > "$empty"
+printf '{"session_id":"sess-empty","transcript_path":"%s","cwd":"%s"}' "$empty" "$PROJECT" | node "$CAPTURE" >/dev/null 2>&1
+if [ -f "$DATA/staging/sess-empty.md" ]; then bad "no staging file for an empty session" "there is one"; else ok "no staging file for an empty session"; fi
+
+echo "a transcript that is not there"
+printf '{"session_id":"sess-gone","transcript_path":"/no/such/file.jsonl","cwd":"%s"}' "$PROJECT" | node "$CAPTURE" >/dev/null 2>&1
+check "a missing transcript is not a crash" "$?" "0"
+
+echo "list"
+out="$(node "$STAGING" list 2>&1)"
+if printf '%s' "$out" | grep -q "C1"; then ok "the listing shows the candidates"; else bad "the listing shows the candidates" "$out"; fi
+if printf '%s' "$out" | grep -q "does not exist\|no rules"; then ok "the listing shows where the rules live"; else bad "the listing shows where the rules live" "$out"; fi
+
+echo "promote"
+printf '# Interactive questions\n\nAsk each question as a numbered choice.\n' > "$WORK/rule.md"
+out="$(node "$STAGING" promote --id C1 --scope project --slug interactive-questions --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "the promotion says where it went" "$(printf '%s' "$out" | grep -c 'promoted C1')" "1"
+if [ -f "$PROJECT/.claude/rules/interactive-questions.md" ]; then ok "the rule file was written"; else bad "the rule file was written" "$PROJECT/.claude/rules/interactive-questions.md"; fi
+if grep -q "numbered choice" "$PROJECT/.claude/rules/interactive-questions.md" 2>/dev/null; then ok "the rule holds the text"; else bad "the rule holds the text"; fi
+if grep -q "promoted: project/interactive-questions" "$STAGED"; then ok "the candidate is marked promoted"; else bad "the candidate is marked promoted"; fi
+
+echo "the boundaries"
+out="$(node "$STAGING" promote --id C2 --scope home --slug x --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "a scope outside the two is refused" "$?" "1"
+out="$(node "$STAGING" promote --id C2 --scope project --slug "../escape" --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "a slug that escapes is refused" "$?" "1"
+if [ -f "$PROJECT/../escape.md" ]; then bad "nothing was written outside the rules directory" "it was"; rm -f "$PROJECT/../escape.md"; else ok "nothing was written outside the rules directory"; fi
+out="$(node "$STAGING" promote --id C2 --scope project --slug interactive-questions --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "an existing rule is not overwritten silently" "$?" "1"
+out="$(node "$STAGING" promote --id C1 --scope project --slug again --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "a candidate that is already promoted is not promoted twice" "$?" "1"
+
+echo "dismiss"
+out="$(node "$STAGING" dismiss --id C2 --reason "not durable" 2>&1)"
+check "the dismissal is recorded" "$(printf '%s' "$out" | grep -c 'dismissed C2')" "1"
+if grep -q "dismissed: not durable" "$STAGED"; then ok "the candidate is marked dismissed"; else bad "the candidate is marked dismissed"; fi
+for id in C3 C4; do
+  node "$STAGING" dismiss --id "$id" --reason "not a durable rule" >/dev/null 2>&1
+done
+if grep -q "dismissed: not a durable rule" "$STAGED"; then ok "the remaining candidates are dismissed"; else bad "the remaining candidates are dismissed"; fi
+
+echo "the loop closes"
+out="$(node "$STAGING" list 2>&1)"
+if printf '%s' "$out" | grep -q "pending"; then bad "nothing is left pending" "$out"; else ok "nothing is left pending"; fi
+
+echo "two sessions"
+payload sess-2 | node "$CAPTURE" >/dev/null 2>&1
+payload sess-3 | node "$CAPTURE" >/dev/null 2>&1
+out="$(node "$STAGING" list 2>&1)"
+if printf '%s' "$out" | grep -q "sess-1#C1"; then ok "the listing qualifies the candidate with its session"; else bad "the listing qualifies the candidate with its session" "$out"; fi
+out="$(node "$STAGING" promote --id C1 --scope project --slug ambiguous --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "a bare id is refused when two sessions have one waiting" "$?" "1"
+if printf '%s' "$out" | grep -q "ambiguous"; then ok "the refusal says why"; else bad "the refusal says why" "$out"; fi
+out="$(node "$STAGING" promote --id "sess-2#C1" --scope project --slug qualified --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+check "the qualified id promotes the candidate it names" "$?" "0"
+if [ -f "$PROJECT/.claude/rules/qualified.md" ]; then ok "the qualified rule was written"; else bad "the qualified rule was written"; fi
+
+echo "the scripts run on their own"
+if [ -x "$STAGING" ] && "$STAGING" list >/dev/null 2>&1; then ok "staging.js runs when it is called directly"; else bad "staging.js runs when it is called directly"; fi
+
+printf '\npassed: %d   failed: %d\n' "$passed" "$failed"
+[ "$failed" -eq 0 ]

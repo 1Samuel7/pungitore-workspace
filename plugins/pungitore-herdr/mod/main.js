@@ -38,6 +38,14 @@ function parseTodos(text) {
   return { open, done };
 }
 
+// The name of the repository a space works in. Herdr names a space after where
+// its first terminal was, which goes stale as soon as that terminal moves, so
+// the folder is the thing worth showing.
+function repoName(folder) {
+  const parts = String(folder).split("/").filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : "~";
+}
+
 // The folder a space's terminals start in is the repository it shows. The
 // to-do list is that folder's TODO.md.
 async function readTodos(space) {
@@ -81,19 +89,20 @@ export default class Pungitore extends View {
 
   startTask(space, text) {
     run("tab.new", {
+      space: space.id,
       folder: space.folder,
       argv: ["claude"],
       task: text,
-      machine: space.machine ?? "",
     });
     notify({ title: space.name, body: text, level: "info" });
   }
 
+  // The agent's status is one word — working, blocked, done, idle — and its
+  // title says which terminal it is.
   statusLine(t, agent) {
-    const status = agent.status || {};
-    const state = status.state || "unknown";
+    const state = agent.status || "unknown";
     const color = t[STATE_COLOR[state] || "unknown"] || t.dim;
-    const message = status.msg ? ` — ${status.msg}` : "";
+    const message = agent.title ? ` — ${agent.title}` : "";
     return h_flex()
       .gap(5)
       .items_center()
@@ -124,7 +133,7 @@ export default class Pungitore extends View {
           .text_size(12)
           .font_semibold()
           .text_color(t.foreground)
-          .child(space.name),
+          .child(repoName(space.folder)),
       )
       .when(data.branch, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(data.branch)));
 
@@ -139,7 +148,7 @@ export default class Pungitore extends View {
             .cursor_pointer()
             .hover((s) => s.bg(t.hover))
             .on_click(() => this.startTask(space, text))
-            .child(div().flex_none.text_size(11).text_color(index === 0 ? t.accent : t.dim).child(index === 0 ? "▶" : "·"))
+            .child(div().flex_none().text_size(11).text_color(index === 0 ? t.accent : t.dim).child(index === 0 ? "▶" : "·"))
             .child(
               div()
                 .min_w(0)

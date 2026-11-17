@@ -51,6 +51,11 @@ The step that moves a validated lesson from the Staging Area into the rules that
 future sessions read.
 _Avoid_: publishing, activation
 
+**Candidate Lesson**:
+A statement held in the Staging Area: captured from a session, waiting to be judged.
+It is not a rule, and it changes nothing, until Promotion turns it into one.
+_Avoid_: candidate, note, observation
+
 **Workflow State**:
 Where the user currently sits in the development lifecycle, from which the next
 action is derived.

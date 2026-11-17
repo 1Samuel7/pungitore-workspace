@@ -1,7 +1,7 @@
 {
   "name": "pungitore-learning",
-  "version": "0.1.1",
-  "description": "The Learning Loop: capture, staging and promotion of lessons learned in a session.",
+  "version": "0.2.0",
+  "description": "The Learning Loop: capture at the end of a session, staging in between, promotion into the rules future sessions read.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
   },
@@ -9,6 +9,14 @@
   "license": "MIT",
   "keywords": [
     "learning",
-    "memory"
+    "memory",
+    "rules"
+  ],
+  "commands": [
+    "./commands/promote.md",
+    "./commands/status.md"
+  ],
+  "skills": [
+    "./skills/promote"
   ]
 }
