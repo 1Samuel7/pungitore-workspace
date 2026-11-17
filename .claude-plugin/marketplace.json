@@ -5,7 +5,7 @@
     "name": "Marcos Nicolas Pungitore"
   },
   "description": "Personal Claude Code workflow: a guided development lifecycle, a bridge to Herdr, and an automatic learning loop.",
-  "version": "0.2.2",
+  "version": "0.2.0",
   "allowCrossMarketplaceDependenciesOn": [
     "claude-plugins-official"
   ],
@@ -19,8 +19,8 @@
     {
       "name": "pungitore-herdr",
       "source": "./plugins/pungitore-herdr",
-      "description": "The bridge to Herdr: an MCP server, a live monitor and the panel mod.",
-      "version": "0.1.1"
+      "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core, a live agent monitor and the panel mod.",
+      "version": "0.2.0"
     },
     {
       "name": "pungitore-learning",

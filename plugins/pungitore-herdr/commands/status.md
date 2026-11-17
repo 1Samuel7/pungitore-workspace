@@ -1,14 +1,22 @@
 ---
-description: Report what Herdr is showing — terminals, agent status and the current panel
-allowed-tools: Bash
+description: Report what Herdr is running right now — sessions, agent status and the to-dos
+allowed-tools: mcp__herdr__herdr_sessions, mcp__herdr__herdr_doc_get, Bash
 effort: low
 ---
 
-Report the live Herdr state: the terminals it is running, their agent status, and
-the to-dos mirrored from each repository's `TODO.md`.
+Report the live Herdr state. Call the `herdr_sessions` tool of the `herdr` MCP
+server, and `herdr_doc_get` for the shared document named `pungitore`.
 
-> **Not implemented yet.** This is the Phase 1 skeleton: it proves that the plugin
-> installs, loads, and exposes its command namespace. The behaviour is specified in
-> ADR-0011 and is built in Phase 3.
+Report one line per session:
 
-Say plainly that the command is not implemented yet, and do not guess at the state.
+| Session | Status | Project | What it is doing |
+|---|---|---|---|
+
+Use the `status` word as it comes: `working`, `blocked`, `idle`, `done`. A session
+that is `blocked` is waiting on the person, so say so first and name it.
+
+Then report the open to-dos of the current repository, from `TODO.md`, and name
+the one that comes first as the next action.
+
+If the tools answer that Herdr is not running, say exactly that and stop. Do not
+guess at the state.

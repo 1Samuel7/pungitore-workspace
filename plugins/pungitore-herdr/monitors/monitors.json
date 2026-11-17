@@ -1,0 +1,10 @@
+{
+  "monitors": [
+    {
+      "name": "herdr-agents",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/server/agent-watch.js\"",
+      "description": "Herdr agent status: working, blocked, idle, done",
+      "when": "always"
+    }
+  ]
+}

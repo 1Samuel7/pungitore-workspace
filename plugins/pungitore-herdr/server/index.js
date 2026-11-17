@@ -1,0 +1,342 @@
+"use strict";
+// index.js — the MCP server for the Herdr bridge.
+//
+// Speaks MCP over stdio and translates the calls into Herdr's own JSON-RPC.
+// Nothing outside Node's standard library is used, so the plugin installs
+// without a build step.
+//
+// Every tool degrades quietly: when Herdr is not running the tool answers
+// with a sentence saying so, and the server stays up. The plugin is installed
+// at user scope, so it loads on machines where Herdr does not exist.
+
+const { Herdr, HerdrUnavailable } = require("./herdr");
+
+const SERVER_NAME = "pungitore-herdr";
+const SERVER_VERSION = "0.2.0";
+const SUPPORTED_PROTOCOLS = ["2024-11-05", "2025-03-26", "2025-06-18", "2026-07-28"];
+const LATEST_PROTOCOL = "2026-07-28";
+
+const herdr = new Herdr();
+
+// --- tools -----------------------------------------------------------------
+
+const TOOLS = [
+  {
+    name: "herdr_sessions",
+    description:
+      "List the sessions Herdr is running, with each one's agent status (working, blocked, idle, done) and the project it is in. " +
+      "Use it to see what is happening across the other terminals before starting or answering anything.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        all: {
+          type: "boolean",
+          description: "Include finished sessions. Defaults to false.",
+        },
+      },
+    },
+    handler: async (args) => {
+      const result = await herdr.call("terminal.list", { all: Boolean(args.all) });
+      const sessions = (result.terminals || []).map(summarise);
+      return {
+        sessions,
+        machines: (result.machines || []).map((m) => ({
+          name: m.name,
+          state: m.state,
+          why: m.why || null,
+        })),
+      };
+    },
+  },
+  {
+    name: "herdr_read",
+    description:
+      "Read what a Herdr session is showing right now. Use it after herdr_sessions to see what a session actually said or asked.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        terminal: { type: "string", description: "The session address, e.g. t14." },
+        lines: { type: "number", description: "How many lines of history to include. Defaults to all." },
+      },
+      required: ["terminal"],
+    },
+    handler: async (args) => {
+      const params = { terminal: args.terminal };
+      if (Number.isInteger(args.lines) && args.lines > 0) params.lines = args.lines;
+      const result = await herdr.call("terminal.read", params);
+      return {
+        terminal: args.terminal,
+        text: result.text || "",
+        complete: result.complete !== false,
+        how: result.how || null,
+      };
+    },
+  },
+  {
+    name: "herdr_send",
+    description:
+      "Send text to a Herdr session as if a person typed it, and press Enter. Use it to answer a question a session is blocked on.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        terminal: { type: "string", description: "The session address, e.g. t14." },
+        text: { type: "string", description: "What to type." },
+        wait: {
+          type: "boolean",
+          description: "Wait for the turn this starts to end. Defaults to false.",
+        },
+        force: {
+          type: "boolean",
+          description: "Type even when the program is blocked. Defaults to false.",
+        },
+      },
+      required: ["terminal", "text"],
+    },
+    handler: async (args) => {
+      const params = { terminal: args.terminal, text: args.text };
+      if (args.wait) params.wait = true;
+      if (args.force) params.force = true;
+      const result = await herdr.call("terminal.send", params);
+      return {
+        terminal: args.terminal,
+        started: result.started ?? null,
+        status: result.status ?? null,
+        turn: result.turn ?? null,
+      };
+    },
+  },
+  {
+    name: "herdr_start",
+    description:
+      "Start a new agent session in a project folder and make a task its first message. " +
+      "This is how a to-do becomes a running session.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        folder: { type: "string", description: "The project folder to start in." },
+        task: { type: "string", description: "The first message the agent receives." },
+        command: {
+          type: "array",
+          items: { type: "string" },
+          description: "The program to run. Defaults to claude.",
+        },
+      },
+      required: ["folder", "task"],
+    },
+    handler: async (args) => {
+      const command = Array.isArray(args.command) && args.command.length ? args.command : ["claude"];
+      const run = await herdr.call("terminal.run", { argv: command, cwd: args.folder });
+      const address = run.address;
+      if (!address) return { started: false, reason: "Herdr did not report an address for the new session." };
+
+      await waitForAgent(address, command);
+      const sent = await herdr.call("terminal.send", { terminal: address, text: args.task });
+      return {
+        terminal: address,
+        folder: args.folder,
+        task: args.task,
+        started: sent.started ?? null,
+        status: sent.status ?? null,
+        turn: sent.turn ?? null,
+      };
+    },
+  },
+  {
+    name: "herdr_doc_get",
+    description:
+      "Read Herdr's shared document by name. The bridge keeps the to-do mirror and the workflow state there.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "The document name." },
+      },
+      required: ["name"],
+    },
+    handler: async (args) => {
+      const result = await herdr.call("doc.get", { name: args.name });
+      return { name: args.name, version: result.version ?? 0, value: result.value ?? null };
+    },
+  },
+  {
+    name: "herdr_doc_set",
+    description:
+      "Write Herdr's shared document by name. The write is versioned: it fails if someone else wrote first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "The document name." },
+        value: { description: "Any JSON value. Null deletes the document." },
+      },
+      required: ["name", "value"],
+    },
+    handler: async (args) => {
+      const current = await herdr.call("doc.get", { name: args.name });
+      const result = await herdr.call("doc.set", {
+        name: args.name,
+        value: args.value,
+        version: current.version ?? 0,
+      });
+      return { name: args.name, version: result.version ?? null };
+    },
+  },
+];
+
+function summarise(terminal) {
+  const foreground = terminal.foreground || {};
+  const status = terminal.status || {};
+  return {
+    terminal: terminal.address,
+    agent: status.app || null,
+    state: terminal.state,
+    status: status.state || null,
+    msg: status.msg || null,
+    title: terminal.title || null,
+    turn: terminal.turn ?? null,
+    folder: foreground.cwd || terminal.cwd || null,
+    where: (terminal.labels && terminal.labels.where) || null,
+  };
+}
+
+// The agent needs a moment before it reads anything typed into it, so the first
+// message is not lost.
+async function waitForAgent(address, command, timeoutMs = 30000) {
+  const wanted = command[0].split("/").pop();
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    let terminal;
+    try {
+      terminal = await herdr.call("terminal.get", { terminal: address });
+    } catch {
+      terminal = null;
+    }
+    const foreground = terminal && terminal.foreground;
+    if (foreground && foreground.argv && foreground.argv.join(" ").includes(wanted)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  return false;
+}
+
+// --- MCP plumbing -----------------------------------------------------------
+
+function send(message) {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+function reply(id, result) {
+  send({ jsonrpc: "2.0", id, result });
+}
+
+function replyError(id, code, message) {
+  send({ jsonrpc: "2.0", id, error: { code, message } });
+}
+
+function replyTool(id, text, isError = false) {
+  send({
+    jsonrpc: "2.0",
+    id,
+    result: { content: [{ type: "text", text }], isError },
+  });
+}
+
+async function callTool(id, name, args) {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) {
+    replyError(id, -32602, `Unknown tool: ${name}`);
+    return;
+  }
+  try {
+    const value = await tool.handler(args || {});
+    replyTool(id, JSON.stringify(value, null, 2));
+  } catch (err) {
+    if (err instanceof HerdrUnavailable) {
+      // Not an error the model can fix; say what is missing and carry on.
+      replyTool(id, err.message, false);
+      return;
+    }
+    replyTool(id, `The tool failed: ${err.message}`, true);
+  }
+}
+
+async function handle(message) {
+  const { id, method, params } = message;
+  const isNotification = id === undefined || id === null;
+
+  switch (method) {
+    case "initialize": {
+      const asked = params && params.protocolVersion;
+      const protocolVersion = SUPPORTED_PROTOCOLS.includes(asked) ? asked : LATEST_PROTOCOL;
+      reply(id, {
+        protocolVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
+        instructions:
+          "Herdr is the user's terminal workspace. herdr_sessions shows what is running across it, " +
+          "herdr_start turns a to-do into a running session, and herdr_read / herdr_send talk to one. " +
+          "When Herdr is not running, the tools say so and nothing else.",
+      });
+      return;
+    }
+
+    case "notifications/initialized":
+    case "initialized":
+      return;
+
+    case "ping":
+      if (!isNotification) reply(id, {});
+      return;
+
+    case "tools/list":
+      reply(id, {
+        tools: TOOLS.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema,
+        })),
+      });
+      return;
+
+    case "tools/call":
+      await callTool(id, params && params.name, params && params.arguments);
+      return;
+
+    default:
+      if (!isNotification) replyError(id, -32601, `Unknown method: ${method}`);
+  }
+}
+
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let index;
+  while ((index = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, index).trim();
+    buffer = buffer.slice(index + 1);
+    if (!line) continue;
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    handle(message).catch((err) => {
+      if (message.id !== undefined && message.id !== null) {
+        replyError(message.id, -32603, err.message);
+      }
+    });
+  }
+});
+
+process.stdin.on("end", () => {
+  herdr.close();
+  process.exit(0);
+});
+
+process.on("SIGINT", () => {
+  herdr.close();
+  process.exit(0);
+});
+process.on("SIGTERM", () => {
+  herdr.close();
+  process.exit(0);
+});
