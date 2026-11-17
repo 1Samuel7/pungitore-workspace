@@ -13,8 +13,7 @@ const { Herdr, HerdrUnavailable } = require("./herdr");
 
 const SERVER_NAME = "pungitore-herdr";
 const SERVER_VERSION = "0.2.0";
-const SUPPORTED_PROTOCOLS = ["2024-11-05", "2025-03-26", "2025-06-18", "2026-07-28"];
-const LATEST_PROTOCOL = "2026-07-28";
+const LATEST_PROTOCOL = "2025-06-18";
 
 const herdr = new Herdr();
 
@@ -263,8 +262,12 @@ async function handle(message) {
 
   switch (method) {
     case "initialize": {
+      // The client's own version is echoed back. The methods this server
+      // implements — initialize, tools/list, tools/call — have not changed
+      // across the protocol revisions, and answering with a version the client
+      // did not ask for is how a connection dies before it starts.
       const asked = params && params.protocolVersion;
-      const protocolVersion = SUPPORTED_PROTOCOLS.includes(asked) ? asked : LATEST_PROTOCOL;
+      const protocolVersion = typeof asked === "string" && asked ? asked : LATEST_PROTOCOL;
       reply(id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
