@@ -138,13 +138,18 @@ primitive that turns a to-do into a running session.
 
 ## Token economics on this machine
 
-Two facts shape everything: the provider is **one MiniMax model**, not a tier of
-Claude models, and the context window is **216K**, not 1M.
+Three facts shape everything: the provider is **one MiniMax model**, not a tier of
+Claude models; the context window is **216K**, not 1M; and the provider **honours
+`output_config.effort`**, which is the field Claude Code actually sends on the wire.
 
-So there is no model routing — `effort` is the only compute lever, and the global
-`CLAUDE_CODE_EFFORT_LEVEL=max` currently overrides every per-component `effort` in
-every plugin. Removing it is the single highest-leverage cost decision available.
-Mechanical skills run at `low`; design and review at `high`.
+So there is no model routing — `effort` is the only compute lever. Mechanical skills
+run at `low`; design and review at `high`.
+
+The catch is the default: when the field is omitted the provider uses **`max`**, its
+most expensive setting. A component that declares no effort is therefore the expensive
+one, so every skill, command and agent states its own. Measured on a fixed task, the
+median thinking tokens ran 67 at `low`, 95 at `high` and 109 when the field was
+omitted.
 
 ## Build order
 
@@ -166,6 +171,13 @@ Two changes to `~/.claude/settings.json`, both made on 2026-11-16:
 resolution order and overrode the `effort:` frontmatter of every skill, command and
 agent, leaving the whole routing model inert (ADR-0009). A backup sits at
 `settings.json.bak-20261116-pungitore-effort`.
+
+It reaches the process by two other routes, and both stay closed. `cctx`, the
+launcher at `~/.local/bin/cctx`, writes the variable into an inline `--settings`
+layer, which outranks the frontmatter — so `cctx` is called without an effort level.
+And a Claude Code process that started while the line was still in the file keeps the
+variable in its own environment and hands it to every tool it spawns, so the override
+cleared at the next restart rather than at the edit.
 
 **`CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` added.** The machine's SSH key
 `~/.ssh/github_rsa` is a **deploy key scoped to the `sanctuary` repository**, so
@@ -192,7 +204,6 @@ sequence.
 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
-| Per-component `effort` may not apply to a custom MiniMax model | The whole cost model depends on it | Verify before Phase 2; fall back to a global default |
 | Herdr's API is documented only in a generated `herdr.d.ts` and `AGENTS.md`; its source is not on disk | The mod may break on a Herdr upgrade | Pin against the shipped version; keep the mod thin |
 | The Stop hook stops after eight consecutive blocks | A repo with failing tests could loop | Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`; honour `stop_hook_active` |
 | The Learning Loop can learn something wrong | Memory poisoning, repeated every session | Staging, validation, and never learning Hard Rules |

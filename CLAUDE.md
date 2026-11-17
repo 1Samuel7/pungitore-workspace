@@ -50,6 +50,10 @@ anything here.
 - Hook output reaches the model only on `UserPromptSubmit`, `UserPromptExpansion`,
   `SessionStart` and `PostModelSwitch`. Anywhere else, stdout and stderr go to the
   user or the log.
+- Every skill, command and agent declares its own `effort:`. The provider defaults
+  to `max` when the field is omitted, so an undeclared component is the expensive
+  one. Nothing may set `CLAUDE_CODE_EFFORT_LEVEL` in an environment layer: it
+  outranks both the `--effort` flag and the frontmatter (ADR-0009).
 
 ## Before you finish
 
