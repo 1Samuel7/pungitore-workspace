@@ -1,15 +1,22 @@
 ---
-description: Report where the workflow stands and what to do next
-argument-hint: "[repo path]"
-allowed-tools: Bash, Read, Grep
+description: Report the current state of this repository, without advice
+allowed-tools: Bash, Read, Glob, Grep
 effort: low
 ---
 
-Report the current Workflow State for the repository at `$ARGUMENTS` (default: the
-current directory) and name the single next action.
+1. Run the state script:
 
-> **Not implemented yet.** This is the Phase 1 skeleton: it proves that the plugin
-> installs, loads, and exposes its command namespace. The behaviour is specified in
-> ADR-0007 and is built in Phase 2.
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/workflow-state.sh"
+   ```
 
-Say plainly that the command is not implemented yet, and do not guess at the state.
+2. Load the `orientation` skill for how to read the stage, but report **state only**.
+
+Report exactly these four things:
+
+- **Branch** — the branch, and whether the tree is dirty.
+- **Stage** — the lifecycle stage, one line.
+- **To-do** — the open items in `TODO.md`, or "none".
+- **Verify** — the command that would run, or "none configured".
+
+Do not name a next action. Do not suggest anything. Do not comment on the state.

@@ -1,7 +1,7 @@
 {
   "name": "pungitore-core",
-  "version": "0.1.1",
-  "description": "The guided development lifecycle: orientation commands, workflow state, global rules and the Hard Rules.",
+  "version": "0.2.0",
+  "description": "The guided development lifecycle: orientation commands, the to-do tool, the global rules and the four Hard Rules.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
   },
@@ -9,8 +9,50 @@
   "license": "MIT",
   "keywords": [
     "workflow",
-    "personal"
+    "orientation",
+    "tdd",
+    "hooks"
   ],
+  "commands": [
+    "./commands/start.md",
+    "./commands/next.md",
+    "./commands/status.md",
+    "./commands/hard-rules.md"
+  ],
+  "skills": [
+    "./skills/orientation",
+    "./skills/workflow-guide",
+    "./skills/install-global-rules"
+  ],
+  "agents": [
+    "./agents/reviewer.md"
+  ],
+  "userConfig": {
+    "verifyBeforeEnd": {
+      "type": "boolean",
+      "default": true,
+      "title": "Verify before a turn ends",
+      "description": "A turn may not end while the project's typecheck or tests fail."
+    },
+    "noSecretFiles": {
+      "type": "boolean",
+      "default": true,
+      "title": "Never write secret files",
+      "description": "Writing or editing .env files and other credentials is denied."
+    },
+    "noCommitToMain": {
+      "type": "boolean",
+      "default": true,
+      "title": "Never commit to main",
+      "description": "git commit on main or master is denied."
+    },
+    "todoMdThroughTool": {
+      "type": "boolean",
+      "default": true,
+      "title": "TODO.md only through the to-do tool",
+      "description": "Editing TODO.md by hand is denied; the to-do tool writes it."
+    }
+  },
   "dependencies": [
     {
       "name": "mattpocock-skills",
