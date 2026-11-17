@@ -281,12 +281,15 @@ resolution order and overrode the `effort:` frontmatter of every skill, command 
 agent, leaving the whole routing model inert (ADR-0009). A backup sits at
 `settings.json.bak-20261116-pungitore-effort`.
 
-It reaches the process by two other routes, and both stay closed. `cctx`, the
+It reaches the process by two other routes. `cctx`, the
 launcher at `~/.local/bin/cctx`, writes the variable into an inline `--settings`
 layer, which outranks the frontmatter — so `cctx` is called without an effort level.
-And a Claude Code process that started while the line was still in the file keeps the
-variable in its own environment and hands it to every tool it spawns, so the override
-cleared at the next restart rather than at the edit.
+And a session exports its effective effort to every process it spawns, as
+`CLAUDE_CODE_EFFORT_LEVEL`: a session that started while the line was still in the
+file handed the old value to every tool it spawned, so the override cleared at the
+next restart rather than at the edit. The export is still there — it now carries the
+effort the session resolved to — and it outranks the frontmatter everywhere, so a
+nested `claude` inherits it; the end-to-end harness unsets it for that reason.
 
 **`CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` added.** The machine's SSH key
 `~/.ssh/github_rsa` is a **deploy key scoped to the `sanctuary` repository**, so
