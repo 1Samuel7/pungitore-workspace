@@ -175,6 +175,19 @@ first on every marketplace clone, so without this it would fail the probe and fa
 back to HTTPS on every add and update. With it, the clone goes straight to HTTPS
 using the `gh` credential helper already configured globally.
 
+### The install loop
+
+The install cache is **keyed by version**:
+`~/.claude/plugins/cache/pungitore/<plugin>/<version>/`. `claude plugin update`
+compares versions and reports "already at the latest version" when the version is
+unchanged, so a commit that changes files without bumping the version never reaches
+the installed copy.
+
+The loop is therefore: bump the version → push → `claude plugin marketplace update
+pungitore` → `claude plugin update <plugin>` → **restart Claude Code**, which the
+updater states explicitly. Everything in this repository is written against that
+sequence.
+
 ## Open risks
 
 | Risk | Why it matters | Mitigation |
