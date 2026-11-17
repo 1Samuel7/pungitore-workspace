@@ -10,7 +10,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, exec, theme, run, notify, checking } from "herdr";
+import { spaces, agents, exec, theme, run, notify, checking, home } from "herdr";
 
 const MAX_TODOS = 6;
 const OPEN = /^\s*[-*]\s+\[ \]\s+(.*\S)\s*$/;
@@ -56,9 +56,34 @@ async function readTodos(space) {
   return parseTodos(result.stdout || "");
 }
 
+// How many candidate lessons are waiting to be promoted. The Learning Loop
+// publishes the count in a marker comment, so it is read as a fact rather
+// than by parsing another plugin's files: the marker is the contract, the
+// directory it lives in is an accident of layout (ADR-0013).
+async function pendingLessons() {
+  const dir = `${home()}/.claude/plugins/data`;
+  try {
+    const result = await exec(
+      "grep",
+      ["-rhoE", "--include=*.md", "<!-- pungitore-learning: pending [0-9]+ -->", dir],
+      { timeout: 5000 }
+    );
+    let total = 0;
+    for (const line of String(result.stdout || "").split("\n")) {
+      const match = /pending (\d+)/.exec(line);
+      if (match) total += Number(match[1]);
+    }
+    return total;
+  } catch {
+    // A machine without the Learning Loop installed has nothing waiting.
+    return 0;
+  }
+}
+
 export default class Pungitore extends View {
   init(_props, cx) {
     this.state = new Map();
+    this.pending = 0;
     if (checking()) return;
     this.refresh(cx);
     // The file changes under us; the app's own data does not, and that arrives
@@ -78,6 +103,7 @@ export default class Pungitore extends View {
         next.set(space.id, { open: [], done: 0, missing: true, branch: space.branch ?? null });
       }
     }
+    this.pending = await pendingLessons();
     this.state = next;
     cx.notify();
   }
@@ -180,6 +206,18 @@ export default class Pungitore extends View {
     const all = spaces().filter((space) => space.folder);
     const withTodos = all.filter((space) => (this.state.get(space.id) || {}).open?.length);
 
+    const header = h_flex()
+      .id("pungitore-title")
+      .px(4)
+      .pb(4)
+      .gap(6)
+      .items_center()
+      .child(div().text_size(11).text_color(t.dim).child("Pungitore"))
+      .when(
+        this.pending > 0,
+        (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child(`${this.pending} waiting`)),
+      );
+
     return v_flex()
       .id("pungitore-root")
       .size_full()
@@ -187,7 +225,7 @@ export default class Pungitore extends View {
       .overflow_y_scrollbar()
       .p(8)
       .gap(2)
-      .child(div().px(4).pb(4).text_size(11).text_color(t.dim).child("Pungitore"))
+      .child(header)
       .children(
         withTodos.length
           ? withTodos.map((space) => this.spaceBlock(t, space))

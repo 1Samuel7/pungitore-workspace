@@ -105,10 +105,21 @@ const mockHerdr = {
   agents: () => agents,
   theme: () => theme,
   checking: () => false,
+  home: () => "/home/u",
   exec: async (command, args, options) => {
     calls.exec.push({ command, args, options });
     if (command === "cat" && String(args[0]).endsWith("/repo/TODO.md")) {
       return { code: 0, stdout: "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n", stderr: "" };
+    }
+    if (command === "grep") {
+      // The Learning Loop publishes one marker per staging file.
+      return {
+        code: 0,
+        stdout:
+          "<!-- pungitore-learning: pending 2 -->\n" +
+          "<!-- pungitore-learning: pending 1 -->\n",
+        stderr: "",
+      };
     }
     return { code: 1, stdout: "", stderr: "no such file" };
   },
@@ -185,6 +196,12 @@ try {
   check("shows the agent status", TEXT.some((s) => s.includes("working")));
   check("shows the branch", TEXT.some((s) => s.includes("main")));
   check("leaves a space without a TODO.md out", !TEXT.some((s) => s.includes("other")));
+  check(
+    "reads the published count of waiting lessons",
+    calls.exec.some((c) => c.command === "grep" && String(c.args[c.args.length - 1]).includes("plugins/data")),
+    JSON.stringify(calls.exec.map((c) => c.command)),
+  );
+  check("shows how many lessons are waiting", TEXT.some((s) => s === "3 waiting"), TEXT.join(" | ").slice(0, 200));
 
   // Clicking a to-do starts it.
   if (CLICKS.length) {

@@ -246,9 +246,11 @@ context on nothing. It is wired in through `experimental.monitors` in
 **The panel mod** (`mod/main.js`) is the To-do Mirror: it reads each space's canonical
 `TODO.md` — the repository holds the truth, the panel only shows it — and renders the
 repository, its branch, the agents working in it, and the open to-dos. Clicking a
-to-do starts a Claude session with that to-do as its first message. The mod is
-deployed to `~/.config/herdr-app/mods/pungitore-panel` by `scripts/install-mod.sh`
-(`--remove` takes it away again) and validated with `herdr-app check`.
+to-do starts a Claude session with that to-do as its first message. It also shows how
+many candidate lessons are waiting to be promoted, read from the marker the Learning
+Loop publishes, so the loop is visible without asking for it. The mod is deployed to
+`~/.config/herdr-app/mods/pungitore-panel` by `scripts/install-mod.sh` (`--remove` takes
+it away again) and validated with `herdr-app check`.
 
 Two things about the mod are worth writing down, because both cost an hour:
 
