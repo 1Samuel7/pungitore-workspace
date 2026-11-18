@@ -267,9 +267,12 @@ asked for: `herdr_sessions`, `/pungitore-herdr:status`, and the panel.
 `TODO.md` of the repository the shown space works in — the repository holds the truth,
 the panel only shows it — and renders the repository, its branch, the agents working
 in it, and the open to-dos. Clicking a to-do opens a dialog, where it can be changed
-before it starts a Claude session with it as the first message. The panel also shows
-how many candidate lessons are waiting to be promoted, read from the marker the
-Learning Loop publishes, so the loop is visible without asking for it.
+before it starts a Claude session with it as the first message. Beside that list the
+panel holds the **quick to-dos**: the ones typed by hand, kept by Herdr and not
+written into the repository, which a session refines into a deeper to-do in the
+canonical file (ADR-0027). How many candidate lessons are waiting to be promoted is
+not the panel's business — that is a fact about the machine, and the dock shows it
+(ADR-0028).
 
 The panel follows the space the window is showing, and takes the repository from the
 terminal in it: a space's own folder is where its *next* terminal starts, which goes
