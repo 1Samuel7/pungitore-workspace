@@ -3,7 +3,7 @@ node_modules/
 npm-debug.log*
 
 # claude plugin eval output
-evals/**/results/
+**/evals/results/
 *.report.html
 report.html
 
