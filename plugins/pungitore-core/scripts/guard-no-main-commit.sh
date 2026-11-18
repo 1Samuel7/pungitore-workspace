@@ -2,7 +2,9 @@
 # Hard Rule: never commit to main.
 #
 # PreToolUse hook on Bash. Denies a `git commit` when the branch it would land
-# on is main or master. Any internal failure allows the call through.
+# on is main or master. A command line that cannot be read is judged by what it
+# plainly mentions (ADR-0026); any other internal failure allows the call
+# through.
 #
 # The reading of the command line is in a helper, because it is a reading of
 # shell: the words, which command each group of them is, and which repository

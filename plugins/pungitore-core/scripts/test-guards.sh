@@ -48,6 +48,23 @@ check() {
   fi
 }
 
+# json_string <text> — the text as a JSON string: quotes and newlines escaped.
+json_string() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\t'/\\t}"
+  s="${s//$'\r'/\\r}"
+  printf '"%s"' "$s"
+}
+
+# json_bash <command> <cwd> — the payload a Bash hook really receives.
+json_bash() {
+  printf '{"tool_name":"Bash","tool_input":{"command":%s},"cwd":%s}' \
+    "$(json_string "$1")" "$(json_string "$2")"
+}
+
 echo "rule 1: never write or edit a secret file"
 check ".env is denied"                 deny  guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env"}}'
 check ".env.production is denied"       deny  guard-no-secrets.sh '{"tool_name":"Write","tool_input":{"file_path":"/proj/.env.production"}}'
@@ -68,7 +85,13 @@ check "README.md is allowed"           allow guard-todo-md.sh '{"tool_name":"Wri
 # The same rule, on the Bash path: a command that writes TODO.md by hand.
 bash_case() {
   local label="$1" expect="$2" command="$3"
-  check "$label" "$expect" guard-todo-md-bash.sh '{"tool_name":"Bash","tool_input":{"command":"'"$command"'"},"cwd":"/proj"}'
+  bash_case_at "$label" "$expect" "$command" "/proj"
+}
+
+# bash_case_at <label> <expect: deny|allow> <command> <cwd>
+bash_case_at() {
+  local label="$1" expect="$2" command="$3" cwd="$4"
+  check "$label" "$expect" guard-todo-md-bash.sh "$(json_bash "$command" "$cwd")"
 }
 
 bash_case "a redirect onto TODO.md is denied"        deny  'echo x >> TODO.md'
@@ -95,6 +118,19 @@ bash_case "a script that writes the file is allowed" allow 'python3 -c \"open(\\
 bash_case "a malformed command is allowed"           allow 'echo "unclosed'
 bash_case "no command at all is allowed"             allow ''
 
+# A line that cannot be read is judged all the same: the quote that never
+# closes does not make the rule vanish.
+bash_case "a write to TODO.md on a line that cannot be read is denied" deny 'echo x >> TODO.md && echo "it is done'
+
+# A heredoc body is data, not commands: a commit message that reads like a
+# write does not write, and a heredoc that writes the file does.
+bash_case "a commit message that reads like a write is allowed" allow "git commit -F - <<'EOF'
+rm TODO.md
+EOF"
+bash_case "a heredoc that writes TODO.md is denied" deny "cat > TODO.md <<'EOF'
+something
+EOF"
+
 echo "rule 3: never commit to main"
 mkdir -p "$WORK/repo" && git -C "$WORK/repo" init -q -b main . && git -C "$WORK/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$WORK/repo" checkout -q -b feature/x
@@ -115,6 +151,24 @@ check "a commit on the next line is denied" deny guard-no-main-commit.sh '{"tool
 check "a search for the word commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git log --grep commit"},"cwd":"'"$WORK/main-repo"'"}'
 check "a command that only mentions a commit is allowed" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"echo git commit"},"cwd":"'"$WORK/main-repo"'"}'
 check "a commit whose message mentions commit is allowed on a feature branch" allow guard-no-main-commit.sh '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"please commit this\""},"cwd":"'"$WORK/repo"'"}'
+
+# commit_case <label> <expect: deny|allow> <command> <cwd>
+commit_case() {
+  local label="$1" expect="$2" command="$3" cwd="$4"
+  check "$label" "$expect" guard-no-main-commit.sh "$(json_bash "$command" "$cwd")"
+}
+
+# The message of a commit is data, not commands, and a line that cannot be
+# read is judged all the same. A commit reached main through this hole once:
+# the message held an apostrophe, the line could not be read, and the reader
+# that could not read it found no commit in it.
+commit_case "a commit whose message holds an apostrophe is denied" deny "git add -A && git commit -F - <<'EOF'
+the command's body
+EOF" "$WORK/main-repo"
+commit_case "a commit with an unclosed quote is denied" deny 'git commit -m "it is a wip' "$WORK/main-repo"
+commit_case "a message that only mentions a commit is allowed" allow "printf '%s' > notes.txt <<'EOF'
+git commit is what this file talks about
+EOF" "$WORK/main-repo"
 
 echo "rule 4: typecheck and tests must pass before a turn ends"
 mkdir -p "$WORK/failing/.pungitore"

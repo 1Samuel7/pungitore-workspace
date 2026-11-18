@@ -6,7 +6,8 @@
 # git commands that name a path they write. Reading TODO.md is not writing
 # it, so `grep TODO.md` and `cat TODO.md` are left alone.
 #
-# Any internal failure allows the call through.
+# A command line that cannot be read is judged by what it plainly mentions
+# (ADR-0026); any other internal failure allows the call through.
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

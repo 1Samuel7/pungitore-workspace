@@ -4,8 +4,9 @@
     _todo_writes.py --file <payload>
 
 Prints one line for each file the command writes whose name is TODO.md.
-Prints nothing when the command does not write one, and exits 0 whatever
-happens: a guard that cannot read its input must not block work.
+Prints nothing when the command does not write one. A line that cannot be read
+is judged by what it plainly mentions (ADR-0026): a line that names the file
+and cannot be read cannot be shown to leave it alone.
 
 Reading a command line is a reading of shell, and shell is not something to
 hand-roll — `_shell.py` does the quoting and the splitting, and this module
@@ -18,13 +19,14 @@ effect depends on what is on disk (`git checkout .`) — is not judged. The
 rule is on what the line names, not on what it would do.
 """
 import os
+import re
 import sys
 
 sys.dont_write_bytecode = True  # the install directory is not ours to litter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _hook_input import load  # noqa: E402 - the reader sits beside this file
-from _shell import REDIRECTS, commands, tokenize  # noqa: E402 - so is the shell reader
+from _shell import REDIRECTS, Unreadable, commands, tokenize  # noqa: E402 - so is the shell reader
 
 # The file the rule is about. The Write and Edit path matches the name, not
 # the path, so a TODO.md anywhere is the canonical one.
@@ -171,6 +173,21 @@ def writes(words):
     return out
 
 
+def mentions(command):
+    """The files a line that cannot be read mentions.
+
+    A line that cannot be read is judged by what it plainly names: the rule
+    is about the file, and a line that names it and cannot be read cannot be
+    shown to leave it alone.
+    """
+    out = []
+    for word in re.split(r"\s+", command):
+        name = word.strip("\"'`")
+        if is_todo(name):
+            out.append(name)
+    return out
+
+
 def field(data, path):
     """One field of the payload, or an empty string."""
     current = data
@@ -200,7 +217,15 @@ def main(argv):
     if not command:
         return
 
-    for words in commands(tokenize(command)):
+    try:
+        groups = list(commands(tokenize(command)))
+    except Unreadable:
+        for target in mentions(command):
+            if is_todo(target):
+                print(target)
+        return
+
+    for words in groups:
         for target in writes(words):
             if is_todo(target):
                 print(target)
