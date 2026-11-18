@@ -4,7 +4,8 @@ allowed-tools: Bash
 effort: low
 ---
 
-Install the panel mod into Herdr.
+Install the Pungitore mods into Herdr: the panel and the dialog a to-do opens
+before it is sent.
 
 Run:
 
@@ -13,7 +14,7 @@ Run:
 ```
 
 Report what it printed. If it fails, say what it printed and stop — do not try
-to install the mod any other way.
+to install the mods any other way.
 
 Herdr reloads a mod when its files change, so the panel appears on the right
 without a restart. Say that.

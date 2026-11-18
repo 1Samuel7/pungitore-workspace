@@ -72,8 +72,8 @@ what to do next. Never injected automatically into a session.
 _Avoid_: dashboard, home
 
 **To-do Mirror**:
-Herdr's on-screen copy of a repository's canonical `TODO.md`. The repository holds
-the truth; Herdr holds the view.
+Herdr's on-screen copy of the canonical `TODO.md` of the repository the shown
+space works in. The repository holds the truth; Herdr holds the view.
 _Avoid_: sync, projection, replica
 
 **To-do Tool**:

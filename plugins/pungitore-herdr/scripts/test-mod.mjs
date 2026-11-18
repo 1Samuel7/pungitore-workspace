@@ -1,4 +1,4 @@
-// test-mod.mjs — runs the panel mod against a mock Herdr.
+// test-mod.mjs — runs the Pungitore mods against a mock Herdr.
 //
 // The panel is the one component that talks to a host API nothing else in the
 // repository can check. A missing pair of parentheses on a style method —
@@ -19,7 +19,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const MOD = join(HERE, "..", "mod", "main.js");
+const MODS = join(HERE, "..", "mods");
 
 let failures = 0;
 function check(name, condition, detail = "") {
@@ -34,14 +34,17 @@ function check(name, condition, detail = "") {
 // --- the mock host ---------------------------------------------------------
 
 const STYLE_METHODS = [
-  "size", "size_full", "flex_none", "rounded", "rounded_full", "bg", "text_size",
-  "text_color", "font_semibold", "truncate", "min_w", "gap", "px", "py", "pb", "p",
-  "items_center", "justify_between", "w_full", "children", "child", "id",
+  "size", "size_full", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
+  "text_size", "text_color", "font_semibold", "font_medium", "truncate",
+  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "p", "h", "items_center",
+  "justify_between", "justify_end", "w_full", "children", "child", "id",
   "cursor_pointer", "hover", "on_click", "when", "overflow_y_scrollbar",
+  "border_1", "border_color", "track_focus", "on_key_down", "opacity",
 ];
 
 const TEXT = []; // every string the view would show
 const CLICKS = []; // every click handler the view installed
+const COLORS = []; // every colour the view would paint with
 
 // An element: callable to continue the chain, and readable for its methods.
 // Anything else is the mistake this test exists to catch.
@@ -79,38 +82,76 @@ function element(label) {
           return proxy;
         };
       }
+      if (prop === "bg" || prop === "text_color") {
+        return (value) => {
+          COLORS.push({ prop, value });
+          return proxy;
+        };
+      }
       return () => proxy;
     },
   });
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [] };
+const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [] };
 
+// The space the window is showing. Its folder is where its *next* terminal
+// starts, and it is not where the work is: the terminal sits in /repo/src,
+// and the repository's TODO.md is at /repo.
 const spaces = [
-  { id: "s1", name: "PungitorePlugin", folder: "/repo", machine: null, branch: "main", tabs: [] },
-  { id: "s2", name: "Other", folder: "/other", machine: null, branch: "dev", tabs: [] },
+  {
+    id: "s1", name: "PungitorePlugin", folder: "/stale", machine: null,
+    branch: "main", active: true, tabs: [{ id: "t1", name: "Claude", active: true }],
+  },
+  {
+    id: "s2", name: "Other", folder: "/other", machine: null,
+    branch: "dev", active: false, tabs: [{ id: "t2", name: "Claude", active: true }],
+  },
 ];
 
 const agents = [{ address: "t1", space: "s1", status: "working", title: "~/repo", app: "claude-code" }];
+
+const panes = [
+  { pane: "p1", tab: "t1", terminal: "t1", cwd: "/repo/src", branch: "main", focused: true, status: "working" },
+  { pane: "p2", tab: "t2", terminal: "t2", cwd: "/other", branch: "dev", focused: false, status: "idle" },
+];
+
+const focus = { space: "s1", tab: "t1", pane: "p1", terminal: "t1", cwd: "/repo/src", shown: null, agent: null };
+
+// What an overlay is opened with, set by the test before a mod is initialised.
+let overlayProps = {};
 
 const theme = {
   surface: "#111", foreground: "#eee", muted: "#999", dim: "#666",
   accent: "#0af", hover: "#222", working: "#fa0", blocked: "#f00",
   done: "#0f0", idle: "#888", unknown: "#777",
+  solid: "#0af", solid_foreground: "#fff", raised: "#222", input: "#333",
+  popover: "#111", background: "#000",
 };
 
 const mockHerdr = {
   spaces: () => spaces,
   agents: () => agents,
+  panes: () => panes,
+  focused: () => focus,
+  props: () => overlayProps,
+  shared: (key) => (key === "space.colors" ? { s1: "#22a99a", s2: "#e3814f" } : undefined),
   theme: () => theme,
   checking: () => false,
   home: () => "/home/u",
+  readTextFile: async (path) => {
+    calls.read.push(path);
+    if (path === "/repo/TODO.md") {
+      return "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n";
+    }
+    if (path === "/other/TODO.md") {
+      return "# To-do\n\n- [ ] Third to-do\n";
+    }
+    return null;
+  },
   exec: async (command, args, options) => {
     calls.exec.push({ command, args, options });
-    if (command === "cat" && String(args[0]).endsWith("/repo/TODO.md")) {
-      return { code: 0, stdout: "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n", stderr: "" };
-    }
     if (command === "grep") {
       // The Learning Loop publishes one marker per staging file.
       return {
@@ -122,6 +163,14 @@ const mockHerdr = {
       };
     }
     return { code: 1, stdout: "", stderr: "no such file" };
+  },
+  openOverlay: (spec) => {
+    calls.overlays.push(spec);
+    return "ov1";
+  },
+  closeOverlay: (id) => {
+    calls.closed.push(id);
+    return null;
   },
   run: (name, args) => {
     calls.run.push({ name, args });
@@ -145,6 +194,14 @@ const mockKit = {
 const mockBase = {
   h_flex: () => element("h_flex"),
   v_flex: () => element("v_flex"),
+  Input: { new: () => element("Input") },
+  InputState: {
+    new: (options) => ({
+      value: () => options.value,
+      on: () => {},
+      focus: () => {},
+    }),
+  },
 };
 
 // --- run it ----------------------------------------------------------------
@@ -164,18 +221,29 @@ try {
     );
   }
 
-  const target = join(root, "panel.mjs");
-  copyFileSync(MOD, target);
-  const { default: Pungitore } = await import(pathToFileURL(target).href);
-
-  const view = new Pungitore({});
-  const notified = [];
-  const cx = {
-    timer: { every: () => ({}) },
-    notify: () => notified.push(true),
+  const load = async (name) => {
+    const target = join(root, `${name}.mjs`);
+    copyFileSync(join(MODS, name, "main.js"), target);
+    const mod = await import(pathToFileURL(target).href);
+    return mod.default;
   };
 
-  view.init(undefined, cx);
+  const cx = {
+    timer: {
+      every: () => ({}),
+      // The handler has to run, or the panel's fast path never fires.
+      after: (ms, handler) => setTimeout(() => handler(cx), ms ?? 0),
+    },
+    notify: () => {},
+    focus_handle: () => ({}),
+  };
+
+  // --- the panel ----------------------------------------------------------
+
+  const Pungitore = await load("pungitore-panel");
+  const view = new Pungitore({});
+  const notified = [];
+  view.init(undefined, { ...cx, notify: () => notified.push(true) });
   // init() starts the refresh; let it settle before the view draws.
   await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -189,28 +257,113 @@ try {
   console.log("panel mod");
   check("renders without throwing", !renderError, renderError ? String(renderError.message) : "");
   check("notifies after loading", notified.length > 0);
-  check("reads the repository's TODO.md", calls.exec.some((c) => c.command === "cat" && c.args[0].endsWith("/repo/TODO.md")));
+  check(
+    "reads the repository's TODO.md",
+    calls.read.includes("/repo/TODO.md"),
+    JSON.stringify(calls.read),
+  );
+  check(
+    "reads the folder the terminal is in, not the space's stale folder",
+    !calls.read.includes("/stale/TODO.md"),
+    JSON.stringify(calls.read),
+  );
   check("shows the first to-do", TEXT.some((s) => s.includes("First to-do")), TEXT.join(" | ").slice(0, 200));
   check("shows the second to-do", TEXT.some((s) => s.includes("Second to-do")));
   check("names the repository", TEXT.some((s) => s === "repo"), TEXT.join(" | ").slice(0, 200));
   check("shows the agent status", TEXT.some((s) => s.includes("working")));
   check("shows the branch", TEXT.some((s) => s.includes("main")));
-  check("leaves a space without a TODO.md out", !TEXT.some((s) => s.includes("other")));
+  check("leaves the other space out", !TEXT.some((s) => s.includes("other")));
+  check("does not show the space's stale folder", !TEXT.some((s) => s === "stale"));
   check(
     "reads the published count of waiting lessons",
     calls.exec.some((c) => c.command === "grep" && String(c.args[c.args.length - 1]).includes("plugins/data")),
     JSON.stringify(calls.exec.map((c) => c.command)),
   );
   check("shows how many lessons are waiting", TEXT.some((s) => s === "3 waiting"), TEXT.join(" | ").slice(0, 200));
+  check(
+    "wears the colour of the space it shows",
+    COLORS.some((c) => c.value === "#22a99a"),
+    JSON.stringify(COLORS.slice(0, 8)),
+  );
 
-  // Clicking a to-do starts it.
+  // Clicking a to-do asks first: it opens the dialog, it does not start a session.
   if (CLICKS.length) {
     CLICKS[0]({}, cx);
-    check("clicking a to-do starts a session", calls.run.some((c) => c.name === "tab.new" && c.args.task === "First to-do"), JSON.stringify(calls.run));
-    check("the session goes to the space's folder", calls.run.some((c) => c.args.folder === "/repo"));
+    const overlay = calls.overlays[0];
+    check("clicking a to-do opens the confirmation", !!overlay && overlay.mod === "pungitore-confirm", JSON.stringify(calls.overlays));
+    check(
+      "the dialog carries the to-do",
+      !!overlay && overlay.props && overlay.props.text === "First to-do",
+      JSON.stringify(overlay && overlay.props),
+    );
+    check(
+      "the dialog carries the space and the folder",
+      !!overlay && overlay.props && overlay.props.space === "s1" && overlay.props.folder === "/repo",
+      JSON.stringify(overlay && overlay.props),
+    );
+    check("clicking a to-do starts nothing by itself", calls.run.length === 0, JSON.stringify(calls.run));
   } else {
     check("the view installed a click handler", false);
   }
+
+  // Switching spaces: the panel reads the new repository at once, rather
+  // than waiting for the next poll.
+  console.log("switching spaces");
+  const before = TEXT.length;
+  spaces[0].active = false;
+  spaces[1].active = true;
+  focus.space = "s2";
+  focus.tab = "t2";
+  focus.pane = "p2";
+  focus.terminal = "t2";
+  focus.cwd = "/other";
+
+  view.render(cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  view.render(cx);
+  const fresh = TEXT.slice(before);
+
+  check("reads the new repository's TODO.md", calls.read.includes("/other/TODO.md"), JSON.stringify(calls.read));
+  check("shows the new repository's to-do", fresh.some((s) => s.includes("Third to-do")), fresh.join(" | ").slice(0, 200));
+  check("does not show the old repository's to-do", !fresh.some((s) => s.includes("First to-do")), fresh.join(" | ").slice(0, 200));
+  check("names the new repository", fresh.some((s) => s === "other"), fresh.join(" | ").slice(0, 200));
+  check(
+    "wears the colour of the new space",
+    COLORS.some((c) => c.value === "#e3814f"),
+    JSON.stringify(COLORS.slice(-8)),
+  );
+
+  // --- the confirmation ---------------------------------------------------
+
+  const Confirm = await load("pungitore-confirm");
+  overlayProps = { space: "s1", folder: "/repo", name: "repo", text: "First to-do", overlay: "ov1" };
+  const dialog = new Confirm({});
+  dialog.init(undefined, cx);
+
+  let dialogError = null;
+  try {
+    dialog.render(cx);
+  } catch (err) {
+    dialogError = err;
+  }
+
+  console.log("confirmation mod");
+  check("renders without throwing", !dialogError, dialogError ? String(dialogError.message) : "");
+  check("names the repository", TEXT.some((s) => s === "repo"));
+
+  dialog.send();
+  check(
+    "sending starts the session with the to-do",
+    calls.run.some((c) => c.name === "tab.new" && c.args.task === "First to-do"),
+    JSON.stringify(calls.run),
+  );
+  check(
+    "the session goes to the repository's folder",
+    calls.run.some((c) => c.args.folder === "/repo" && c.args.space === "s1"),
+    JSON.stringify(calls.run),
+  );
+  check("sending notifies", calls.notify.length === 1, JSON.stringify(calls.notify));
+  check("sending closes the dialog", calls.closed.includes("ov1"), JSON.stringify(calls.closed));
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

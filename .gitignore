@@ -13,7 +13,7 @@ report.html
 
 # Herdr's generated type declarations — rewritten by gpui-shell on every run,
 # and a committed copy could only ever be the stale one.
-plugins/pungitore-herdr/mod/*.d.ts
+plugins/pungitore-herdr/mods/**/*.d.ts
 
 # Source document (third-party material, kept on disk but not vendored here)
 *.epub

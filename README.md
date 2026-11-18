@@ -16,7 +16,7 @@ One private GitHub repository is one marketplace. It publishes three plugins:
 | Plugin | Job |
 |---|---|
 | `pungitore-core` | The guided development lifecycle: orientation, workflow state, global rules, the Hard Rules |
-| `pungitore-herdr` | The bridge to Herdr: an MCP server and the panel mod |
+| `pungitore-herdr` | The bridge to Herdr: an MCP server and the panel mods |
 | `pungitore-learning` | The Learning Loop: capture, staging, promotion |
 
 They are one **Plugin Set** because they are installed together at user scope, but
@@ -57,8 +57,10 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   │   ├── index.js              # the MCP server — zero dependencies
 │   │   │   ├── herdr.js              # the JSON-RPC client for `hc connect`
 │   │   ├── commands/                 # status.md, start.md, install-mod.md
-│   │   ├── mod/                      # the Herdr mod source (deployed to ~/.config/herdr-app/mods/)
-│   │   │   └── jsconfig.json         # how the editor resolves Herdr's modules
+│   │   ├── mods/                     # the Herdr mods (deployed to ~/.config/herdr-app/mods/)
+│   │   │   ├── pungitore-panel/      # the panel on the right
+│   │   │   │   └── jsconfig.json     # how the editor resolves Herdr's modules
+│   │   │   └── pungitore-confirm/    # the dialog a to-do opens before it is sent
 │   │   ├── scripts/                  # install-mod.sh, test-mod.mjs
 │   └── pungitore-learning/
 │       ├── .claude-plugin/plugin.json
@@ -85,7 +87,7 @@ the dependency on Matt Pocock's skills exist and install. `pungitore-core` carri
 four Orientation Commands, the to-do tool, the Verify Command, the global-rules
 installer and the four Hard Rules as working hooks — all four proven against a live
 session, not just against a test. `pungitore-herdr` carries the MCP server, the live
-server and the panel mod, all three running against the real Herdr. `pungitore-learning`
+server and the panel mods, all three running against the real Herdr. `pungitore-learning`
 carries the capture hook, the Staging Area and the promotion skill, with the capture
 run against real transcripts rather than only against a fixture, and the loop closing
 on its own at the next Orientation Command.
@@ -240,16 +242,23 @@ scope and has to load on machines where Herdr does not exist.
 to Herdr's event feed and printed a line into every session on every status change, and
 each line woke the session and billed a model call — 462 wakes and about 27M cached
 tokens in one session. It is gone (ADR-0019). The same facts are there when they are
-asked for: `herdr_sessions`, `/pungitore-herdr:status`, and the panel mod.
+asked for: `herdr_sessions`, `/pungitore-herdr:status`, and the panel.
 
-**The panel mod** (`mod/main.js`) is the To-do Mirror: it reads each space's canonical
-`TODO.md` — the repository holds the truth, the panel only shows it — and renders the
-repository, its branch, the agents working in it, and the open to-dos. Clicking a
-to-do starts a Claude session with that to-do as its first message. It also shows how
-many candidate lessons are waiting to be promoted, read from the marker the Learning
-Loop publishes, so the loop is visible without asking for it. The mod is deployed to
-`~/.config/herdr-app/mods/pungitore-panel` by `scripts/install-mod.sh` (`--remove` takes
-it away again) and validated with `herdr-app check`.
+**The panel mods** (`mods/`) are the To-do Mirror: the panel reads the canonical
+`TODO.md` of the repository the shown space works in — the repository holds the truth,
+the panel only shows it — and renders the repository, its branch, the agents working
+in it, and the open to-dos. Clicking a to-do opens a dialog, where it can be changed
+before it starts a Claude session with it as the first message. The panel also shows
+how many candidate lessons are waiting to be promoted, read from the marker the
+Learning Loop publishes, so the loop is visible without asking for it.
+
+The panel follows the space the window is showing, and takes the repository from the
+terminal in it: a space's own folder is where its *next* terminal starts, which goes
+stale as soon as a terminal moves, and a mirror that reads it shows a repository
+nobody is in (ADR-0023). A switch of space is read at once rather than on the poll,
+and the block wears the colour that space wears in the sidebar (ADR-0024). The mods
+are deployed to `~/.config/herdr-app/mods/` by `scripts/install-mod.sh` (`--remove`
+takes them away again) and validated with `herdr-app check`.
 
 Two things about the mod are worth writing down, because both cost an hour:
 
@@ -317,7 +326,7 @@ prose and obvious in the numbers.
    and needs almost no code to prove. **Done.**
 2. **`pungitore-core`** — orientation commands, global rules install, the four Hard
    Rules. **Done.**
-3. **`pungitore-herdr`** — MCP server, panel mod. **Done.**
+3. **`pungitore-herdr`** — MCP server, panel mods. **Done.**
 4. **`pungitore-learning`** — capture, staging, promotion. **Done.**
 
 This repository builds itself with its own tools from the first commit.

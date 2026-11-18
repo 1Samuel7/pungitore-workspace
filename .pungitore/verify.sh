@@ -26,6 +26,7 @@ run() {
 
 run "the four Hard Rules" bash "$here/plugins/pungitore-core/scripts/test-guards.sh"
 run "the Learning Loop" bash "$here/plugins/pungitore-learning/scripts/test-learning.sh"
+run "the Herdr panel mods" node "$here/plugins/pungitore-herdr/scripts/test-mod.mjs"
 
 # The manifests are what the install reads, so a broken one is a broken
 # plugin. Validation is local and quick.
