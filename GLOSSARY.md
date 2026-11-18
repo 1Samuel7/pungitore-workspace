@@ -87,6 +87,12 @@ Herdr's on-screen copy of the canonical `TODO.md` of the repository the shown
 space works in. The repository holds the truth; Herdr holds the view.
 _Avoid_: sync, projection, replica
 
+**Quick To-do**:
+A to-do typed by hand in Herdr and kept by Herdr, outside the repository's
+`TODO.md`. It is a seed: a session refines it and the deeper to-do lands in the
+canonical file. It belongs to one space.
+_Avoid_: note, scratch item, informal to-do
+
 **To-do Tool**:
 The one sanctioned way to change a repository's `TODO.md`. Editing the file by
 hand is a Hard Rule violation, because the tool is what keeps the To-do Mirror

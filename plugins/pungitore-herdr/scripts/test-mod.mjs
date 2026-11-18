@@ -35,11 +35,13 @@ function check(name, condition, detail = "") {
 
 const STYLE_METHODS = [
   "size", "size_full", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
+  "h_full", "max_h", "min_w", "w_full",
   "text_size", "text_color", "font_semibold", "font_medium", "truncate",
-  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "p", "h", "items_center",
-  "justify_between", "justify_end", "w_full", "children", "child", "id",
-  "cursor_pointer", "hover", "on_click", "when", "overflow_y_scrollbar",
-  "border_1", "border_color", "track_focus", "on_key_down", "opacity",
+  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "p", "h", "w", "items_center",
+  "justify_between", "justify_end", "justify_center", "w_full", "children",
+  "child", "id", "cursor_pointer", "hover", "on_click", "when",
+  "overflow_y_scrollbar", "border_1", "border_color", "track_focus",
+  "on_key_down", "on_mouse_down", "opacity",
 ];
 
 const TEXT = []; // every string the view would show
@@ -94,7 +96,7 @@ function element(label) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [] };
+const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [], writes: [] };
 
 // The space the window is showing. Its folder is where its *next* terminal
 // starts, and it is not where the work is: the terminal sits in /repo/src,
@@ -122,6 +124,13 @@ const focus = { space: "s1", tab: "t1", pane: "p1", terminal: "t1", cwd: "/repo/
 // What an overlay is opened with, set by the test before a mod is initialised.
 let overlayProps = {};
 
+// The shared store the mods read and write. The quick to-dos live here, under
+// the id of the space they belong to.
+const store = {
+  "space.colors": { s1: "#22a99a", s2: "#e3814f" },
+  "herdr.notes": { global: [], spaces: { s1: [{ id: "q1", text: "Quick thing", done: false }] } },
+};
+
 const theme = {
   surface: "#111", foreground: "#eee", muted: "#999", dim: "#666",
   accent: "#0af", hover: "#222", working: "#fa0", blocked: "#f00",
@@ -136,7 +145,12 @@ const mockHerdr = {
   panes: () => panes,
   focused: () => focus,
   props: () => overlayProps,
-  shared: (key) => (key === "space.colors" ? { s1: "#22a99a", s2: "#e3814f" } : undefined),
+  shared: (key) => store[key],
+  setShared: (key, value) => {
+    calls.writes.push({ key, value });
+    store[key] = value;
+    return null;
+  },
   theme: () => theme,
   checking: () => false,
   home: () => "/home/u",
@@ -189,6 +203,7 @@ const mockKit = {
     }
   },
   div: () => element("div"),
+  svg: () => element("svg"),
 };
 
 const mockBase = {
@@ -197,7 +212,8 @@ const mockBase = {
   Input: { new: () => element("Input") },
   InputState: {
     new: (options) => ({
-      value: () => options.value,
+      value: () => options.value ?? "",
+      set_value: () => {},
       on: () => {},
       focus: () => {},
     }),
@@ -274,12 +290,15 @@ try {
   check("shows the branch", TEXT.some((s) => s.includes("main")));
   check("leaves the other space out", !TEXT.some((s) => s.includes("other")));
   check("does not show the space's stale folder", !TEXT.some((s) => s === "stale"));
+  check("is titled To-dos", TEXT.some((s) => s === "To-dos"), TEXT.join(" | ").slice(0, 200));
+  check("shows the repository's list", TEXT.some((s) => s === "This repository"), TEXT.join(" | ").slice(0, 200));
+  check("shows the quick to-dos", TEXT.some((s) => s === "Quick to-dos"), TEXT.join(" | ").slice(0, 200));
+  check("shows the quick to-do of the space", TEXT.some((s) => s.includes("Quick thing")), TEXT.join(" | ").slice(0, 200));
   check(
-    "reads the published count of waiting lessons",
-    calls.exec.some((c) => c.command === "grep" && String(c.args[c.args.length - 1]).includes("plugins/data")),
+    "does not count the lessons waiting — that is the dock's business",
+    !calls.exec.some((c) => c.command === "grep"),
     JSON.stringify(calls.exec.map((c) => c.command)),
   );
-  check("shows how many lessons are waiting", TEXT.some((s) => s === "3 waiting"), TEXT.join(" | ").slice(0, 200));
   check(
     "wears the colour of the space it shows",
     COLORS.some((c) => c.value === "#22a99a"),
@@ -305,6 +324,38 @@ try {
   } else {
     check("the view installed a click handler", false);
   }
+
+  // The quick to-dos: the box ticks the to-do, the text opens the dialog, and
+  // the cross drops it. The handlers were installed in that order.
+  console.log("quick to-dos");
+  const toggle = CLICKS[2];
+  const open = CLICKS[3];
+  const drop = CLICKS[4];
+  check("the quick to-do installed its three handlers", !!toggle && !!open && !!drop, `${CLICKS.length} handlers`);
+
+  open({}, cx);
+  const quick = calls.overlays[calls.overlays.length - 1];
+  check("clicking a quick to-do opens the confirmation", !!quick && quick.mod === "pungitore-confirm", JSON.stringify(calls.overlays));
+  check("the dialog carries the quick to-do", !!quick && quick.props && quick.props.text === "Quick thing", JSON.stringify(quick && quick.props));
+  check(
+    "the dialog says what the session will do with it",
+    !!quick && quick.props && String(quick.props.hint ?? "").includes("refines this to-do"),
+    JSON.stringify(quick && quick.props),
+  );
+
+  toggle({}, cx);
+  check(
+    "the box ticks the to-do",
+    calls.writes.some((w) => w.key === "herdr.notes" && (w.value.spaces?.s1 ?? []).some((i) => i.done)),
+    JSON.stringify(calls.writes),
+  );
+  drop({}, cx);
+  check(
+    "the cross drops the to-do",
+    calls.writes.some((w) => w.key === "herdr.notes" && !(w.value.spaces?.s1 ?? []).some((i) => i.id === "q1")),
+    JSON.stringify(calls.writes),
+  );
+  check("ticking and dropping start no session", calls.run.length === 0, JSON.stringify(calls.run));
 
   // Switching spaces: the panel reads the new repository at once, rather
   // than waiting for the next poll.
