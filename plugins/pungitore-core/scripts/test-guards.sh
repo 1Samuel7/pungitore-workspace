@@ -8,7 +8,9 @@
 # The toggles are set through $CLAUDE_PLUGIN_OPTION_<KEY>, which is how
 # Claude Code exports them to a hook process. The settings fallback is
 # neutralised with CLAUDE_CONFIG_DIR so the machine's own settings cannot
-# influence a test.
+# influence a test — and with CLAUDE_PROJECT_DIR, because read-toggle.sh reads
+# the project's settings before the user's, so a machine whose project
+# configures the plugin would otherwise decide what a test reads.
 #
 #   bash plugins/pungitore-core/scripts/test-guards.sh
 set -uo pipefail
@@ -19,6 +21,10 @@ trap 'rm -rf "$WORK"' EXIT
 
 export CLAUDE_CONFIG_DIR="$WORK/empty-config"
 mkdir -p "$CLAUDE_CONFIG_DIR"
+
+# An empty project, so the settings fallback finds nothing there.
+export CLAUDE_PROJECT_DIR="$WORK/empty-project"
+mkdir -p "$CLAUDE_PROJECT_DIR"
 
 pass=0
 fail=0
