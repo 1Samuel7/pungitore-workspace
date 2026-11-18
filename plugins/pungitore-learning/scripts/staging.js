@@ -1,19 +1,24 @@
 #!/usr/bin/env node
 "use strict";
-// staging.js — the Staging Area, and the writing of rules.
+// staging.js — the Staging Area, and the writing of what a lesson becomes.
 //
 // Subcommands:
 //   list                     what is staged, and what has been promoted
 //   rules                    the rule files that exist
 //   promote --id ID --scope global|project --slug SLUG [--from FILE]
+//            [--as skill|rule] [--description TEXT] [--paths GLOBS]
 //   dismiss --id ID [--reason TEXT]
 //
-// The model decides what a lesson is; this script decides where a rule may
-// live. Promotion may write to ~/.claude/rules/ and <project>/.claude/rules/,
-// and to nowhere else — never to the global CLAUDE.md, never to Claude Code's
-// Auto Memory. That boundary is here, in code, because a rule that admits no
-// exception belongs in a hook and a rule that belongs in a hook has no business
-// being written by a loop.
+// The model decides what a lesson is; this script decides where it may live.
+// A lesson is written as a skill by default — ~/.claude/skills/<slug>/SKILL.md
+// — whose description every session reads and whose body a task reads when it
+// calls for it. A lesson that must hold in every session whatever the task is
+// is written as a rule instead: ~/.claude/rules/<slug>.md, read at the start
+// of every session. Promotion may write to those two places and nowhere else
+// — never to the global CLAUDE.md, never to Claude Code's Auto Memory. That
+// boundary is here, in code, because a rule that admits no exception belongs
+// in a hook and a rule that belongs in a hook has no business being written
+// by a loop.
 
 const fs = require("node:fs");
 const os = require("node:os");
@@ -265,6 +270,63 @@ function commandDismiss(args) {
   process.stdout.write(`dismissed ${id}\n`);
 }
 
+// A lesson can be written two ways. A rule is read in every session, whatever
+// the task is, so it is for the few that must always hold. A skill is read
+// when a task calls for it, so it is for the rest. The split is Hermes
+// Agent's, and so is the Curator that keeps the skill library from growing
+// without bound.
+function skillsDir(scope, project) {
+  if (scope === "project") return path.join(project, ".claude", "skills");
+  return path.join(os.homedir(), ".claude", "skills");
+}
+
+// The description is the only part of a skill that every session reads, so it
+// is short by rule: sixty characters, the limit Hermes uses.
+const MAX_DESCRIPTION = 60;
+
+// The usage record the Curator reads: which skills this loop learned, when
+// they were written, and how often they have been used since.
+function recordSkill(dir, slug) {
+  const file = path.join(dir, ".usage.json");
+  let state = { last_run_at: null, skills: {} };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (parsed && typeof parsed === "object" && parsed.skills && typeof parsed.skills === "object") {
+      state = { last_run_at: parsed.last_run_at || null, skills: parsed.skills };
+    }
+  } catch {
+    // A missing or broken record is not a reason to refuse the promotion.
+  }
+  state.skills[slug] = {
+    created_by: "pungitore",
+    created_at: new Date().toISOString(),
+    use_count: 0,
+    last_used_at: null,
+    last_counted_at: null,
+    state: "active",
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+}
+
+function writeSkill(dir, slug, description, body, force) {
+  const target = path.join(dir, slug, "SKILL.md");
+  if (fs.existsSync(target) && !force) {
+    fail(`${target} already exists; pass --force to replace it`);
+  }
+  // The description is quoted, so a colon in it is not read as YAML.
+  const quoted = `"${description.replace(/"/g, '\\"')}"`;
+  const content = `---\nname: ${slug}\ndescription: ${quoted}\neffort: low\n---\n\n${body}\n`;
+  try {
+    fs.mkdirSync(path.join(dir, slug), { recursive: true });
+    fs.writeFileSync(target, content, "utf8");
+  } catch (err) {
+    fail(`could not write ${target}: ${err.message}`);
+  }
+  recordSkill(dir, slug);
+  return target;
+}
+
 function commandPromote(args) {
   const id = args.id;
   if (!id || id === true) fail("promote needs --id <C1>");
@@ -277,8 +339,14 @@ function commandPromote(args) {
     fail("promote needs --slug <lowercase-dashed-name>");
   }
   const project = args.project || process.cwd();
-  const dir = rulesDir(scope, project);
-  if (!dir) fail("promote may only write to ~/.claude/rules/ or <project>/.claude/rules/");
+  // How the lesson is written: a skill by default, a rule when it must hold
+  // in every session whatever the task.
+  const as = typeof args.as === "string" ? args.as : "skill";
+  if (as !== "skill" && as !== "rule") fail("promote needs --as skill|rule");
+  const dir = as === "skill" ? skillsDir(scope, project) : rulesDir(scope, project);
+  if (!dir) {
+    fail("promote may only write to ~/.claude/skills/, ~/.claude/rules/ or <project>/.claude/");
+  }
 
   const found = findCandidate(id);
   if (!found) fail(`no candidate ${id} in the Staging Area`);
@@ -297,29 +365,40 @@ function commandPromote(args) {
     fail("promote needs --from <file> or --body <text>");
   }
   body = body.trim();
-  if (!body) fail("the rule body is empty");
+  if (!body) fail("the body is empty");
 
-  const target = path.join(dir, `${slug}.md`);
-  if (fs.existsSync(target) && !args.force) {
-    fail(`${target} already exists; pass --force to replace it`);
-  }
-
-  let content = body;
-  if (typeof args.paths === "string" && args.paths) {
-    const globs = args.paths.split(",").map((glob) => glob.trim()).filter(Boolean);
-    if (globs.length) {
-      content = `---\npaths:\n${globs.map((glob) => `  - "${glob}"`).join("\n")}\n---\n\n${body}\n`;
+  let target;
+  if (as === "skill") {
+    const description = typeof args.description === "string" ? args.description.trim() : "";
+    if (!description) {
+      fail("a skill needs --description: the line that says when to read it");
     }
+    if (description.length > MAX_DESCRIPTION) {
+      fail(`the description is ${description.length} characters; the limit is ${MAX_DESCRIPTION}`);
+    }
+    target = writeSkill(dir, slug, description, body, args.force === true);
+  } else {
+    const rule = path.join(dir, `${slug}.md`);
+    if (fs.existsSync(rule) && !args.force) {
+      fail(`${rule} already exists; pass --force to replace it`);
+    }
+    let content = body;
+    if (typeof args.paths === "string" && args.paths) {
+      const globs = args.paths.split(",").map((glob) => glob.trim()).filter(Boolean);
+      if (globs.length) {
+        content = `---\npaths:\n${globs.map((glob) => `  - "${glob}"`).join("\n")}\n---\n\n${body}\n`;
+      }
+    }
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(rule, content.endsWith("\n") ? content : `${content}\n`, "utf8");
+    } catch (err) {
+      fail(`could not write ${rule}: ${err.message}`);
+    }
+    target = rule;
   }
 
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(target, content.endsWith("\n") ? content : `${content}\n`, "utf8");
-  } catch (err) {
-    fail(`could not write ${target}: ${err.message}`);
-  }
-
-  found.match.status = `promoted: ${scope}/${slug}`;
+  found.match.status = `promoted: ${scope}/${as}/${slug}`;
   writeCandidates(found.file, found.candidates);
   process.stdout.write(`promoted ${id} to ${target}\n`);
 }
@@ -344,7 +423,7 @@ switch (command) {
     break;
   default:
     process.stderr.write(
-      "usage: staging.js list | rules | promote --id C1 --scope global|project --slug NAME [--from FILE] | dismiss --id C1 [--reason TEXT]\n"
+      "usage: staging.js list | rules | promote --id C1 --scope global|project --slug NAME [--from FILE] [--as skill|rule] [--description TEXT] | dismiss --id C1 [--reason TEXT]\n"
     );
     process.exit(1);
 }

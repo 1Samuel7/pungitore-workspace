@@ -184,23 +184,23 @@ if printf '%s' "$out" | grep -q "does not exist\|no rules"; then ok "the listing
 
 echo "promote"
 printf '# Interactive questions\n\nAsk each question as a numbered choice.\n' > "$WORK/rule.md"
-out="$(node "$STAGING" promote --id C1 --scope project --slug interactive-questions --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+out="$(node "$STAGING" promote --id C1 --scope project --slug interactive-questions --project "$PROJECT" --as rule --from "$WORK/rule.md" 2>&1)"
 check "the promotion says where it went" "$(printf '%s' "$out" | grep -c 'promoted C1')" "1"
 if [ -f "$PROJECT/.claude/rules/interactive-questions.md" ]; then ok "the rule file was written"; else bad "the rule file was written" "$PROJECT/.claude/rules/interactive-questions.md"; fi
 if grep -q "numbered choice" "$PROJECT/.claude/rules/interactive-questions.md" 2>/dev/null; then ok "the rule holds the text"; else bad "the rule holds the text"; fi
-if grep -q "promoted: project/interactive-questions" "$STAGED"; then ok "the candidate is marked promoted"; else bad "the candidate is marked promoted"; fi
+if grep -q "promoted: project/rule/interactive-questions" "$STAGED"; then ok "the candidate is marked promoted"; else bad "the candidate is marked promoted"; fi
 pending="$(sed -n 's/.*pending \([0-9]*\) -->.*/\1/p' "$STAGED")"
 check "the published count follows the candidates" "$pending" "3"
 
 echo "the boundaries"
-out="$(node "$STAGING" promote --id C2 --scope home --slug x --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+out="$(node "$STAGING" promote --id C2 --scope home --slug x --project "$PROJECT" --as rule --from "$WORK/rule.md" 2>&1)"
 check "a scope outside the two is refused" "$?" "1"
-out="$(node "$STAGING" promote --id C2 --scope project --slug "../escape" --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+out="$(node "$STAGING" promote --id C2 --scope project --slug "../escape" --project "$PROJECT" --as rule --from "$WORK/rule.md" 2>&1)"
 check "a slug that escapes is refused" "$?" "1"
 if [ -f "$PROJECT/../escape.md" ]; then bad "nothing was written outside the rules directory" "it was"; rm -f "$PROJECT/../escape.md"; else ok "nothing was written outside the rules directory"; fi
-out="$(node "$STAGING" promote --id C2 --scope project --slug interactive-questions --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+out="$(node "$STAGING" promote --id C2 --scope project --slug interactive-questions --project "$PROJECT" --as rule --from "$WORK/rule.md" 2>&1)"
 check "an existing rule is not overwritten silently" "$?" "1"
-out="$(node "$STAGING" promote --id C1 --scope project --slug again --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+out="$(node "$STAGING" promote --id C1 --scope project --slug again --project "$PROJECT" --as rule --from "$WORK/rule.md" 2>&1)"
 check "a candidate that is already promoted is not promoted twice" "$?" "1"
 
 echo "dismiss"
@@ -226,9 +226,81 @@ if printf '%s' "$out" | grep -q "sess-1#C1"; then ok "the listing qualifies the 
 out="$(node "$STAGING" promote --id C1 --scope project --slug ambiguous --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
 check "a bare id is refused when two sessions have one waiting" "$?" "1"
 if printf '%s' "$out" | grep -q "ambiguous"; then ok "the refusal says why"; else bad "the refusal says why" "$out"; fi
-out="$(node "$STAGING" promote --id "sess-2#C1" --scope project --slug qualified --project "$PROJECT" --from "$WORK/rule.md" 2>&1)"
+out="$(node "$STAGING" promote --id "sess-2#C1" --scope project --slug qualified --project "$PROJECT" --as rule --from "$WORK/rule.md" 2>&1)"
 check "the qualified id promotes the candidate it names" "$?" "0"
 if [ -f "$PROJECT/.claude/rules/qualified.md" ]; then ok "the qualified rule was written"; else bad "the qualified rule was written"; fi
+
+echo "a lesson becomes a skill"
+# A skill is read when a task calls for it, so only its description is paid
+# for in every session. The description says when to read the lesson, and it
+# is short: sixty characters, the limit Hermes uses.
+printf '# Nothing is sent on a click\n\nA click is a proposal, not an order.\n' > "$WORK/skill.md"
+out="$(node "$STAGING" promote --id "sess-2#C2" --scope project --slug nothing-sent --project "$PROJECT" --as skill --description "Confirm before anything sends" --from "$WORK/skill.md" 2>&1)"
+check "the promotion says where it went" "$(printf '%s' "$out" | grep -c 'promoted sess-2#C2')" "1"
+SKILL="$PROJECT/.claude/skills/nothing-sent/SKILL.md"
+if [ -f "$SKILL" ]; then ok "the skill file was written"; else bad "the skill file was written" "$SKILL"; fi
+if grep -q "^name: nothing-sent" "$SKILL" 2>/dev/null; then ok "the skill names itself"; else bad "the skill names itself"; fi
+if grep -q '^description: "Confirm before anything sends"' "$SKILL" 2>/dev/null; then ok "the skill carries its description"; else bad "the skill carries its description"; fi
+if grep -q "^effort: low" "$SKILL" 2>/dev/null; then ok "the skill declares its effort"; else bad "the skill declares its effort"; fi
+if grep -q "A click is a proposal" "$SKILL" 2>/dev/null; then ok "the skill holds the text"; else bad "the skill holds the text"; fi
+if grep -q "promoted: project/skill/nothing-sent" "$DATA/staging/sess-2.md"; then ok "the candidate is marked promoted"; else bad "the candidate is marked promoted"; fi
+if grep -q '"created_by": "pungitore"' "$PROJECT/.claude/skills/.usage.json" 2>/dev/null; then ok "the skill is recorded as learned"; else bad "the skill is recorded as learned"; fi
+
+echo "a skill without a description"
+out="$(node "$STAGING" promote --id "sess-2#C3" --scope project --slug no-description --project "$PROJECT" --as skill --from "$WORK/skill.md" 2>&1)"
+check "a skill with no description is refused" "$?" "1"
+if [ -d "$PROJECT/.claude/skills/no-description" ]; then bad "nothing was written without a description" "it was"; else ok "nothing was written without a description"; fi
+out="$(node "$STAGING" promote --id "sess-2#C3" --scope project --slug long-description --project "$PROJECT" --as skill --description "This description is far longer than sixty characters are allowed" --from "$WORK/skill.md" 2>&1)"
+check "a description over the limit is refused" "$?" "1"
+if [ -d "$PROJECT/.claude/skills/long-description" ]; then bad "nothing was written with an overlong description" "it was"; else ok "nothing was written with an overlong description"; fi
+
+echo "the Curator"
+# The Curator is what keeps the learned library from growing without bound: it
+# counts what each learned skill was used for, marks the ones that have not
+# been used, and archives the ones that have been ignored for long enough.
+CURATE="$HERE/curate.js"
+TR="$WORK/transcripts"
+mkdir -p "$TR"
+cat > "$TR/one.jsonl" <<'JSON'
+{"type":"assistant","timestamp":"2026-11-20T00:00:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","name":"Skill","input":{"skill":"nothing-sent"}}]}}
+JSON
+touch -d "2026-11-26 10:00:00" "$TR/one.jsonl"
+
+out="$(node "$CURATE" list --scope project --project "$PROJECT" 2>&1)"
+if printf '%s' "$out" | grep -q "nothing-sent"; then ok "the listing shows the learned skills"; else bad "the listing shows the learned skills" "$out"; fi
+
+# A skill that was never used is judged from the day it was written, and it
+# cannot be archived before it has had the grace period.
+out="$(node "$CURATE" run --scope project --project "$PROJECT" --transcripts "$TR" --now 2026-11-25 2>&1)"
+if printf '%s' "$out" | grep -q "nothing-sent: 1 uses"; then ok "the usage is counted from the transcripts"; else bad "the usage is counted from the transcripts" "$out"; fi
+if grep -q '"use_count": 1' "$PROJECT/.claude/skills/.usage.json"; then ok "the record holds the count"; else bad "the record holds the count"; fi
+
+out="$(node "$CURATE" run --scope project --project "$PROJECT" --transcripts "$TR" --now 2026-11-25 2>&1)"
+if printf '%s' "$out" | grep -q "the next one is in"; then ok "the pass does not run twice in an interval"; else bad "the pass does not run twice in an interval" "$out"; fi
+
+out="$(node "$CURATE" run --scope project --project "$PROJECT" --transcripts "$TR" --now 2026-12-05 2>&1)"
+if printf '%s' "$out" | grep -q "nothing-sent: unused for 15 days, stale"; then ok "a skill nobody used is stale"; else bad "a skill nobody used is stale" "$out"; fi
+if grep -q '"state": "stale"' "$PROJECT/.claude/skills/.usage.json"; then ok "the record says it is stale"; else bad "the record says it is stale"; fi
+if [ -d "$PROJECT/.claude/skills/.archive/nothing-sent" ]; then bad "a stale skill is not archived yet" "it was"; else ok "a stale skill is not archived yet"; fi
+
+out="$(node "$CURATE" run --scope project --project "$PROJECT" --transcripts "$TR" --now 2026-12-25 2>&1)"
+if printf '%s' "$out" | grep -q "nothing-sent: unused for 35 days, archived"; then ok "a skill ignored for long enough is archived"; else bad "a skill ignored for long enough is archived" "$out"; fi
+if [ -f "$PROJECT/.claude/skills/.archive/nothing-sent/SKILL.md" ]; then ok "the archived skill is on disk"; else bad "the archived skill is on disk"; fi
+if [ -d "$PROJECT/.claude/skills/nothing-sent" ]; then bad "the archived skill left the library"; else ok "the archived skill left the library"; fi
+
+out="$(node "$CURATE" restore --scope project --project "$PROJECT" nothing-sent 2>&1)"
+check "an archived skill comes back" "$?" "0"
+if [ -f "$PROJECT/.claude/skills/nothing-sent/SKILL.md" ]; then ok "the restored skill is on disk"; else bad "the restored skill is on disk"; fi
+
+echo "a skill that was never used"
+printf '# An unused lesson\n\nNobody has needed this yet.\n' > "$WORK/unused.md"
+node "$STAGING" promote --id "sess-2#C4" --scope project --slug unused-lesson --project "$PROJECT" --as skill --description "A lesson nobody has needed yet" --from "$WORK/unused.md" >/dev/null 2>&1
+# Three days after it was written: young enough that the grace period holds
+# it, whatever the calendar says.
+SOON="$(node -e "const s=require('$PROJECT/.claude/skills/.usage.json'); const t=Date.parse(s.skills['unused-lesson'].created_at); process.stdout.write(new Date(t + 3 * 86400000).toISOString())")"
+out="$(node "$CURATE" run --scope project --project "$PROJECT" --transcripts "$TR" --now "$SOON" --interval-hours 0 2>&1)"
+if printf '%s' "$out" | grep -q "unused-lesson: never used"; then ok "a skill nobody used is reported"; else bad "a skill nobody used is reported" "$out"; fi
+if printf '%s' "$out" | grep -q "unused-lesson: never used.*kept"; then ok "a young skill nobody used is kept"; else bad "a young skill nobody used is kept" "$out"; fi
 
 echo "the capture runs more than once"
 # The capture runs at the end of every turn as well as at the end of the
@@ -250,13 +322,13 @@ before="$(cat "$STAGED")"
 out="$(printf '{"session_id":"sess-1","transcript_path":"%s","cwd":"%s"}' "$TRANSCRIPT" "$PROJECT" | node "$CAPTURE" 2>&1)"
 check "a second capture with nothing new says so" "$(printf '%s' "$out" | grep -c 'nothing new to stage')" "1"
 check "a second capture leaves the file alone" "$(cat "$STAGED")" "$before"
-check "the resolved candidates are still resolved" "$(printf '%s' "$before" | grep -c 'promoted: project/interactive-questions')" "1"
+check "the resolved candidates are still resolved" "$(printf '%s' "$before" | grep -c 'promoted: project/rule/interactive-questions')" "1"
 
 out="$(printf '{"session_id":"sess-1","transcript_path":"%s","cwd":"%s"}' "$LATER" "$PROJECT" | node "$CAPTURE" 2>&1)"
 check "a later capture stages the new statement" "$(printf '%s' "$out" | grep -c 'staged 1 statement')" "1"
 text="$(cat "$STAGED")"
 if printf '%s' "$text" | grep -qF "the next action belongs in the panel, not in a menu"; then ok "the new statement is in the file"; else bad "the new statement is in the file"; fi
-if printf '%s' "$text" | grep -q "promoted: project/interactive-questions"; then ok "the promoted candidate was not handed back"; else bad "the promoted candidate was not handed back"; fi
+if printf '%s' "$text" | grep -q "promoted: project/rule/interactive-questions"; then ok "the promoted candidate was not handed back"; else bad "the promoted candidate was not handed back"; fi
 check "one candidate waits" "$(sed -n 's/.*pending \([0-9]*\) -->.*/\1/p' "$STAGED")" "1"
 
 echo "the scripts run on their own"

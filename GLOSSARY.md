@@ -47,9 +47,20 @@ Nothing in it affects behaviour yet.
 _Avoid_: inbox, scratchpad
 
 **Promotion**:
-The step that moves a validated lesson from the Staging Area into the rules that
-future sessions read.
+The step that moves a validated lesson from the Staging Area into the Learned Skill
+or the rule that future sessions read.
 _Avoid_: publishing, activation
+
+**Learned Skill**:
+A lesson the loop promoted into the skills a task calls for. Only its description
+is read in every session; its body is read when a task calls for it.
+_Avoid_: rule, note, memory
+
+**Curator**:
+The part of the Learning Loop that keeps the learned library small: it counts the
+use of each Learned Skill, marks the unused ones, and archives the ones ignored
+for long enough. Nothing is ever deleted.
+_Avoid_: cleaner, pruner, janitor
 
 **Candidate Lesson**:
 A statement held in the Staging Area: captured from a session, waiting to be judged.

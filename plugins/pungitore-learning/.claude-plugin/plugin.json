@@ -1,7 +1,7 @@
 {
   "name": "pungitore-learning",
-  "version": "0.4.1",
-  "description": "The Learning Loop: capture at the end of a session, staging in between, promotion into the rules future sessions read.",
+  "version": "0.5.0",
+  "description": "The Learning Loop: capture at the end of a session, staging in between, promotion into the skills and rules future sessions read.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
   },
@@ -10,9 +10,11 @@
   "keywords": [
     "learning",
     "memory",
-    "rules"
+    "rules",
+    "skills"
   ],
   "commands": [
+    "./commands/curate.md",
     "./commands/status.md"
   ],
   "skills": [

@@ -127,6 +127,27 @@ yet.
 **Adopt when:** a browser flow needs to survive across many turns with a live DOM
 view.
 
+### Hermes Agent — the parts we did not copy — *defer*
+
+Hermes Agent's learning loop is the model our Learning Loop follows: skills as
+on-demand knowledge, a ≤60-character description as the only always-on part, and a
+Curator that tracks usage, marks skills stale and archives the ones ignored for long
+enough. Two of its mechanisms were left out.
+
+**LLM consolidation.** The Curator can ask a model to merge overlapping skills into
+umbrella skills. It rewrites a lesson into a different lesson, and the rewrite is
+nobody's decision but the model's.
+**Adopt when:** the learned library holds enough near-duplicates that reading the
+index is what costs, not the entries in it — and the merge is written as a proposal
+for a person to accept.
+
+**Staged write approval.** Hermes can hold a new skill in a pending area until a
+person approves it. Our promotion already has that shape: a candidate waits in the
+Staging Area, and the promotion is a skill that a person invokes. The extra stage
+would be a second wait for a decision already made once.
+**Adopt when:** promotion ever runs without a person in the loop — automatically at
+the end of a session, say.
+
 ## What we adopted
 
 | Capability | Source |
@@ -136,3 +157,4 @@ view.
 | Enforcement of Hard Rules | Claude Code hooks |
 | Herdr visibility of to-dos, plans and agent status | `herdr-bridge` (this repository) |
 | Automatic capture, staging and promotion of lessons | `learning-loop` (this repository) |
+| Progressive disclosure for learned lessons, and a Curator that bounds them | Hermes Agent (adapted) |

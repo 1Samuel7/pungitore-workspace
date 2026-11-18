@@ -64,16 +64,17 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── scripts/                  # install-mod.sh, test-mod.mjs
 │   └── pungitore-learning/
 │       ├── .claude-plugin/plugin.json
-│       ├── commands/                 # status.md
+│       ├── commands/                 # status.md, curate.md
 │       ├── skills/promote/SKILL.md   # the judge
-│       ├── hooks/hooks.json          # SessionEnd and Stop capture
+│       ├── hooks/hooks.json          # SessionEnd and Stop capture, SessionStart curate
 │       ├── scripts/
 │           ├── capture.js            # the deterministic capture
 │           ├── staging.js            # list, rules, promote, dismiss
-│           └── test-learning.sh      # 53 cases against the loop
+│           ├── curate.js             # the Curator — list, run, restore
+│           └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 22 decision records
+│   ├── adr/                          # 25 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── .pungitore/verify.sh             # this repository's own Verify Command
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
@@ -155,9 +156,11 @@ whole hook without a word (ADR-0008).
 ## The Learning Loop
 
 ```
-session ends ──▶ capture (script, no model) ──▶ Staging Area ──▶ promotion (skill) ──▶ rules
-                                                          ▲
-                                          next /start, /next or /status
+session ends ──▶ capture (script, no model) ──▶ Staging Area ──▶ promotion (skill) ──▶ skills and rules
+                                                          ▲                          │
+                                          next /start, /next or /status            the Curator
+                                                                                    │
+                                                                         used? stale? archived?
 ```
 
 **Capture** is a deterministic hook that reads the session transcript and
@@ -180,22 +183,38 @@ staged once and a candidate that promotion has already resolved is not handed ba
 the queue.
 
 **Promotion** is a skill that judges each candidate as *promote*, *dismiss* or
-*refuse*, and writes at most five rules a run. *Refuse* is for a candidate that wants
+*refuse*, and writes at most five lessons a run. *Refuse* is for a candidate that wants
 to be a hook: a constraint that admits no exception is not a rule, it is code
 (ADR-0008). A refused candidate is dismissed rather than left waiting — one left
 pending would be raised again at every Orientation Command, forever.
+
+A lesson that is promoted becomes a **Learned Skill** by default: a file under
+`~/.claude/skills/<slug>/SKILL.md` whose description is the only part every session
+reads and whose body a task reads when it calls for it. A rule is written only for the
+few lessons that must hold in every session whatever the task is — a rule is read in
+every session, and a library of them is paid for in full every time. The description is
+at most sixty characters, because it is the part every session pays for
+(ADR-0025).
+
+**The Curator** keeps the learned library small. It counts how often each Learned Skill
+was invoked, marks the ones that have not been used for a fortnight as stale, and moves
+the ones ignored for a month into an archive they can be restored from; nothing is ever
+deleted. It runs at the start of a session and says nothing when nothing changed, so a
+session that finds nothing to do pays nothing for the finding.
+`/pungitore-learning:curate` runs it on demand and reports the library.
 
 **The loop closes by itself.** `/start`, `/next` and `/status` run the promotion
 whenever something is waiting. The Staging Area publishes how many candidates are
 pending, the core's state script reads that number as a fact, and the command turns
 it into a promotion (ADR-0014). You do not have to remember that the loop exists.
 `/pungitore-learning:promote` does the same thing on demand, and
-`/pungitore-learning:status` reports the Staging Area and the rules without judging
-anything.
+`/pungitore-learning:status` reports the Staging Area, the rules and the learned
+skills without judging anything.
 
-Promotion may write only to `~/.claude/rules/` and `<project>/.claude/rules/`. Never
-to the global `CLAUDE.md`, which stays brief. Never to Claude Code's native Auto
-Memory, which holds facts about you and the project rather than rules.
+Promotion may write only to `~/.claude/skills/`, `~/.claude/rules/`,
+`<project>/.claude/skills/` and `<project>/.claude/rules/`. Never to the global
+`CLAUDE.md`, which stays brief. Never to Claude Code's native Auto Memory, which holds
+facts about you and the project rather than rules.
 
 Hard Rules are never learned. A rule that admits no exception belongs in a hook.
 
