@@ -71,12 +71,6 @@ One of `/start`, `/next` and `/status`, invoked to learn where the work stands a
 what to do next. Never injected automatically into a session.
 _Avoid_: dashboard, home
 
-**Monitor**:
-A background process that holds a subscription to Herdr's event feed and whose output
-reaches Claude as notifications, so Herdr's agent status surfaces without being asked
-for.
-_Avoid_: watcher, poller
-
 **To-do Mirror**:
 Herdr's on-screen copy of a repository's canonical `TODO.md`. The repository holds
 the truth; Herdr holds the view.
@@ -97,3 +91,15 @@ _Avoid_: build, check, test suite
 A third-party tool that was considered and deliberately not adopted yet, recorded
 together with the condition that would make us adopt it.
 _Avoid_: rejected tool, parked tool
+
+**Eval Case**:
+One behaviour a plugin is measured against: the situation it is given and the
+graders that decide whether the plugin changed the outcome. Every case is run with
+and without the plugin, so the report says what the plugin is worth rather than
+whether the model can do it.
+_Avoid_: test, scenario, check
+
+**Grader**:
+The check that decides whether an Eval Case passed: a rule about the reply, a check
+that a tool was called, or a model judging the reply against a rubric.
+_Avoid_: assertion, verifier, judge

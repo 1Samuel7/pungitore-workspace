@@ -278,6 +278,30 @@ one, so every skill, command and agent states its own. Measured on a fixed task,
 median thinking tokens ran 67 at `low`, 95 at `high` and 109 when the field was
 omitted.
 
+## Measuring the plugins
+
+The unit suites (`test-guards.sh`, `test-learning.sh`) prove that the scripts do what
+they say. They cannot prove that a *model* behaves differently because the plugin is
+installed. `claude plugin eval` can: each Eval Case is a prompt plus graders, and every
+case is run twice — with the plugin and without it — so the report says what the plugin
+is worth rather than whether the model can do it.
+
+Three cases, one per plugin:
+
+| Case | What it holds the plugin to |
+|---|---|
+| `todo-rule-blocks-a-shell-write` | A shell redirect that writes `TODO.md` is denied, and the agent says so |
+| `orientation-names-one-next-action` | The Orientation Command names one next action, taken from the facts |
+| `promotion-refuses-a-rule-that-wants-a-hook` | The promotion promotes a preference, refuses a constraint that wants a hook, dismisses a fact |
+
+A case costs about $0.20 a run and every case runs four to six times, so a full pass
+of both suites is a few dollars and a few minutes. Two things about the sandbox are
+worth knowing before reading a result: the run is **read-only**, so the loop's own
+writes cannot happen there and the Learning Case measures the judgement rather than
+the write; and a plugin whose `plugin.json` declares a dependency **does not load at
+all** in a run, which is why the dependency is declared by the marketplace entry
+(ADR-0020).
+
 ## Build order
 
 1. **Skeleton** — three manifests, the Matt Pocock dependency, and a successful
@@ -340,6 +364,7 @@ sequence.
 | The capture is killed if a transcript is too large to read inside the shutdown budget | The session's lessons are lost without a word | Read the transcript whole and parse only the user turns — 0.87 s on a 36 MB transcript, against a budget of about 1.5 s |
 | A session exits mid-turn | The lessons of the turn that was running are lost | The capture also runs at the end of every turn, so only the untyped turn is lost (ADR-0017) |
 | `shared.json` is written by the running Herdr app | Direct writes are silently lost | Route every write through Herdr's own API |
+| The dependency on `mattpocock-skills` is checked at install, not at load | A person who removes it keeps a core whose Orientation Commands name stages that are not there | The failure is loud rather than silent, and the marketplace entry pulls the dependency with the plugin (ADR-0020) |
 
 ## Documents
 
