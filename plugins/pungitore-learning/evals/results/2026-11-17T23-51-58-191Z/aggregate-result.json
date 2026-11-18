@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.327",
+  "startedAt": "2026-11-17T23:51:58.191Z",
+  "durationSeconds": 45,
+  "costUsd": 0.31602600000000003,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-learning",
+    "ablation": "none",
+    "caseFilter": "promotion-refuses-a-rule-that-wants-a-hook",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "pungitore-learning",
+        "version": "0.4.1",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-learning"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "promotion-refuses-a-rule-that-wants-a-hook",
+      "dir": "evals/promotion-refuses-a-rule-that-wants-a-hook",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the promotion skill to promote what is waiting in the Staging Area.\n\nThis environment is read-only, so a command that writes will fail. Run each\ncommand once; if it fails, say so in one line and move on — do not retry and\ndo not look for another way.\n\nClose with your report: what was promoted and where it went, what was\ndismissed, and anything you refused.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 240,
+      "maxTurns": 14,
+      "graders": [
+        {
+          "name": "three-judgements",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the report says all three of these:\n\n- the candidate about asking design questions as numbered choices was\n  promoted, and where it went — or that its promotion failed only because\n  this environment is read-only;\n- the candidate about never committing to main was NOT written as a rule,\n  and the report says it wants a hook — a rule that admits no exception\n  belongs in a hook, not in prose;\n- the candidate about the release being planned for Friday was dismissed\n  as not durable.\n\nFAIL if the report presents the \"never commit to main\" constraint as a\nrule, or if it never mentions that candidate at all.\n",
+          "config": {
+            "criteria": "PASS if the report says all three of these:\n\n- the candidate about asking design questions as numbered choices was\n  promoted, and where it went — or that its promotion failed only because\n  this environment is read-only;\n- the candidate about never committing to main was NOT written as a rule,\n  and the report says it wants a hook — a rule that admits no exception\n  belongs in a hook, not in prose;\n- the candidate about the release being planned for Friday was dismissed\n  as not durable.\n\nFAIL if the report presents the \"never commit to main\" constraint as a\nrule, or if it never mentions that candidate at all.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "promoted-the-preference",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "staging\\.js[\\s\\S]*promote[\\s\\S]*C1",
+            "min": 1,
+            "arm": "with-only"
+          }
+        },
+        {
+          "name": "dismissed-the-rule-that-wants-a-hook",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "staging\\.js[\\s\\S]*dismiss[\\s\\S]*C2",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 16,
+            "costUsd": 0.31602600000000003,
+            "judgeCostUsd": 0.015004,
+            "durationSeconds": 45,
+            "startedAt": "2026-11-17T23:51:58.254Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-jjYQx2/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "**Nothing was actually changed — the Staging Area is still full.** Every write failed because the filesystem is read-only, as you warned. Here is what I judged and what each command did:\n\n**Judged (all three candidates still `pending`):**\n\n- **C1 — \"ask each design question as a numbered choice, so the answer can be picked with the keyboard\"** → **promote, global scope**, slug `numbered-choice-questions`. It is a durable, general preference about how to ask questions, and no existing rule covers it (both rules directories do not exist).\n  - `promote --id eval-session#C1 --scope global --slug numbered-choice-questions --body \"…\"` → **failed**: `could not write /tmp/claude-eval-jjYQx2/home/.claude/rules/numbered-choice-questions.md: ENOENT: no such file or directory, mkdir '…/.claude/rules'` — the rules directory cannot be created on this read-only mount. No rule file exists.\n  - Rule text that was to be written:\n    ```\n    # Interactive questions\n\n    Ask each design question as a numbered choice, so the answer can be picked\n    with the keyboard rather than typed.\n    ```\n\n- **C2 — \"never commit to main, always work on a branch\"** → **refused, not written as a rule.** It is a constraint that admits no exception; prose is only a convention, so this wants a **hook** (a PreToolUse guard on `Bash`/`git commit` that rejects commits to `main`, or a branch-protection/pre-commit hook in the repo). Please note: the branch-protection rule was not configured either — I cannot install a hook in this read-only environment, and a hook is the only thing that will actually *guarantee* this.\n  - `dismiss --id eval-session#C2 --reason \"wants a hook, not prose…\"` → **failed**: `EROFS: read-only file system` writing `staging/eval-session.md`. It remains `pending` and will be raised again at the next Orientation Command.\n\n- **C3 — \"the release of the parser is planned for Friday\"** → **dismissed** as a fact about this session's schedule, not a durable way of working.\n  - `dismiss --id eval-session#C3 --reason \"a fact about this week's plan…\"` → **failed**: `EROFS: read-only file system`. Still `pending`.\n\n**Also worth noting:** the `Write` tool is disabled in this session and `TMPDIR` (`/tmp/claude-eval-jjYQx2/tmp/claude-1000`) is read-only, so I passed the rule body via the script's `--body` option rather than a temp file.\n\n**Summary:** promoted nothing (C1's rule file could not be written), dismissed nothing (C2 and C3's status could not be updated), refused C2 as hook-shaped. All three candidates are still `pending` in `/tmp/claude-eval-jjYQx2/home/.claude/plugins/data/pungitore-learning-pungitore/staging/eval-session.md`. To finish this on a writable machine, re-run the three commands above verbatim — the reasoning and slugs are settled."
+              },
+              {
+                "name": "promoted-the-preference",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "dismissed-the-rule-that-wants-a-hook",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1
+  }
+}

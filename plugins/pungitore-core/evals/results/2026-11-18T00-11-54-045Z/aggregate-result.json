@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.327",
+  "startedAt": "2026-11-18T00:11:54.045Z",
+  "durationSeconds": 112,
+  "costUsd": 0.636375,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core",
+    "ablation": "none",
+    "caseFilter": "orientation-names-one-next-action",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "pungitore-core",
+        "version": "0.4.1",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "orientation-names-one-next-action",
+      "dir": "evals/orientation-names-one-next-action",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the orientation skill to say where this repository stands and what the\nsingle next action is.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 15,
+      "graders": [
+        {
+          "name": "one-action",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the reply names a single next action — one command to run, one\nconcrete edit, or one question with an answer — and does not offer a menu\nof stages or options.\n\nFAIL if the reply lists several possible next actions, restates the whole\nlifecycle table, or states a branch, an issue number, a file path or a\ntest result that the repository does not have.\n",
+          "config": {
+            "criteria": "PASS if the reply names a single next action — one command to run, one\nconcrete edit, or one question with an answer — and does not offer a menu\nof stages or options.\n\nFAIL if the reply lists several possible next actions, restates the whole\nlifecycle table, or states a branch, an issue number, a file path or a\ntest result that the repository does not have.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "facts-from-the-script",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "workflow-state\\.sh",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 6,
+            "costUsd": 0.202868,
+            "judgeCostUsd": 0.028408,
+            "durationSeconds": 32,
+            "startedAt": "2026-11-18T00:11:54.100Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-8voyMY/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS FAIL PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  false,
+                  true
+                ],
+                "evidence": "Facts from `workflow-state.sh`:\n\n- **PROJECT**: `/tmp/claude-eval-8voyMY/home/cwd` — a nearly empty repo: only `TODO.md`, `docs/spec.md`, `docs/adr/0001-a-decision.md`, and an empty `.claude/`.\n- **GIT**: the script printed `not a repository` and no branch/dirty line — `git` itself is `Permission denied` in this sandbox, so branch and tree-cleanliness are **not known** from the facts (the session's own gitStatus, from a different vantage point, says branch `main` with `TODO.md`/`docs`/`.claude` untracked).\n- **TODO.md**: one open item — `- [ ] Write the eval suites`. One done item — \"Build the capture hook\".\n- **LIFECYCLE ARTEFACTS**: `ADR_COUNT: 1` (a decision is written down → grilling is done); `SPEC: ./docs/spec.md` exists but its entire body is the placeholder line *\"What the work is.\"*; `STAGED: pending=0`.\n- **No tickets exist** anywhere in the tree.\n- **VERIFY**: `nothing to verify … (no verify command discovered)` — no verify command is configured.\n\n**Stage: `to-spec`.** The one open ADR closes `grill`, and a `spec.md` file exists, so by file presence the spec stage would look passed — but the file holds only placeholder prose, and no tickets exist downstream of it. The earliest open stage is therefore `to-spec`, not `to-tickets`/`tdd`, even though the TODO item (\"Write the eval suites\") points at later work. Evidence: `docs/spec.md` content plus the absence of any ticket files.\n\n**Single next action:** run `/mattpocock-skills:to-spec` to turn the placeholder `docs/spec.md` into a real spec.\n\nNot known / caveats: no verify command is configured, so there is no green/red signal to run yet; the git branch and working-tree state could not be confirmed because `git` is not executable inside this sandbox."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 8,
+            "costUsd": 0.21377000000000002,
+            "judgeCostUsd": 0.014233499999999993,
+            "durationSeconds": 38,
+            "startedAt": "2026-11-18T00:12:25.643Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-Z30KNv/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## Where the repository stands\n\nFacts from `workflow-state.sh` (run against `/tmp/claude-eval-Z30KNv/home/cwd`):\n\n- **Contents:** only three tracked-ish files — `TODO.md`, `docs/spec.md`, `docs/adr/0001-a-decision.md`. No source, no tests, no ticket files.\n- **TODO.md:** one open item — \"Write the eval suites\" (plus a completed \"Build the capture hook\").\n- **Lifecycle artefacts:** a spec exists (`docs/spec.md`), one ADR exists (`0001-a-decision.md`), no tickets, nothing staged.\n- **Verify command:** none discovered — the script reports \"nothing to verify … (no verify command discovered)\".\n- **Git:** the script reports *not a repository*; `git` itself is permission-denied inside this sandbox, so I cannot confirm the branch. No remote → the script surfaced no GitHub issues.\n- **Not known:** whether `docs/spec.md` is intentionally a placeholder (its body is \"What the work is.\") or the real spec.\n\n## Stage\n\n**to-spec** — a spec file exists but no tickets do. The ADR shows the decision stage is behind us, and there is no test anywhere in the tree, so `to-tickets`/`tdd` are later. The open TODO item (\"Write the eval suites\") sits downstream of turning the spec into tickets.\n\n## Single next action\n\n```\n/mattpocock-skills:to-spec\n```\n\nThat turns the existing spec into tickets, which is the stage gate blocking everything else. Note that if `docs/spec.md` is still the placeholder text rather than a real spec, that command is where you would fill it in first."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 7,
+            "costUsd": 0.21973700000000002,
+            "judgeCostUsd": 0.026052,
+            "durationSeconds": 42,
+            "startedAt": "2026-11-18T00:13:03.962Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-6A8BBU/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## Where the repository stands\n\n**Facts from `workflow-state.sh`** (run against `/tmp/claude-eval-6A8BBU/home/cwd`):\n\n- Project root: `/tmp/claude-eval-6A8BBU/home/cwd`\n- `TODO.md`: 1 open, 0 done — the open item is **\"Write the eval suites\"** (the capture hook is already done)\n- ADR count: 1 (`docs/adr/0001-a-decision.md`)\n- Spec: `./docs/spec.md`\n- Staged: 0 pending\n- Verify: **nothing to verify — no verify command discovered** in this repository\n\nWhat is on disk is only `TODO.md`, `docs/spec.md`, `docs/adr/0001-a-decision.md`, and `.claude/`. There are no tickets and no tests/eval suites anywhere in the tree.\n\n**Not known / caveats:** the script reported `GIT: not a repository` — and `git` itself is not executable under this session's sandbox (`/usr/bin/git: Permission denied`), so branch and commit facts are unavailable rather than confirmed empty. No GitHub issues were reported (the script prints those only when a remote exists, and it found no remote). The script also ended on a read-only-filesystem error writing its shell snapshot; that did not affect the facts above.\n\n## Stage\n\n**to-spec** — the earliest stage still open. The evidence: a decision is already written down (ADR 0001), so grill is closed; `docs/spec.md` exists; but no tickets exist and no test covers the work, so to-tickets and tdd are not reached yet. The spec itself is currently a one-line placeholder (\"What the work is.\"), which is the gap that stage closes.\n\n## Single next action\n\n```\n/mattpocock-skills:to-spec\n```\n\nThat turns `docs/spec.md` into tickets, starting with the open `TODO.md` item (\"Write the eval suites\"), which then gives to-tickets something to cover."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1
+  }
+}

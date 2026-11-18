@@ -12,3 +12,6 @@ declares the dependency in its own `plugin.json`. Declared in the marketplace en
 instead, the install is refused outright; declared in `plugin.json` without the
 allowlist, the install completes without the dependency and the plugin then fails
 to load.
+
+Amended by ADR-0020: the dependency is declared in the marketplace entry, because a
+dependency in the plugin's own manifest makes the plugin impossible to evaluate.

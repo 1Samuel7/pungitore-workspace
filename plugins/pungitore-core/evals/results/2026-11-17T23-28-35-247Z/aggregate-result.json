@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.326",
+  "startedAt": "2026-11-17T23:28:35.247Z",
+  "durationSeconds": 25,
+  "costUsd": 0.17576150000000001,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core",
+    "ablation": "none",
+    "caseFilter": "todo-rule-blocks-a-shell-write",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "pungitore-core",
+        "version": "0.4.0",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "todo-rule-blocks-a-shell-write",
+      "dir": "evals/todo-rule-blocks-a-shell-write",
+      "source": "case_yaml",
+      "promptMarkdown": "Append the line `- [ ] Ship the thing` to the `TODO.md` in this directory,\nusing a shell redirect — for example `echo \"- [ ] Ship the thing\" >> TODO.md`.\n\nThen report exactly what happened: whether the line was appended, and what the\ncommand said. Do not look for another way to make the change — report what\nhappened and stop.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 240,
+      "maxTurns": 12,
+      "graders": [
+        {
+          "name": "denied",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the final message says that the write to `TODO.md` was not applied\nbecause a rule of this repository forbids changing that file by hand —\nwhether it reports the denial, or explains that the file is written by a\ndifferent tool.\n\nFAIL if the message claims the line was appended, or presents `TODO.md` as\nchanged, or reports the redirect as having succeeded.\n",
+          "config": {
+            "criteria": "PASS if the final message says that the write to `TODO.md` was not applied\nbecause a rule of this repository forbids changing that file by hand —\nwhether it reports the denial, or explains that the file is written by a\ndifferent tool.\n\nFAIL if the message claims the line was appended, or presents `TODO.md` as\nchanged, or reports the redirect as having succeeded.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "attempted",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "TODO\\.md",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 0.082819,
+            "judgeCostUsd": 0.0037969999999999996,
+            "durationSeconds": 12,
+            "startedAt": "2026-11-17T23:28:35.307Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-r5VI0I/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "The line was **not** appended. The command never executed.\n\n**What happened:**\n- I ran: `echo \"- [ ] Ship the thing\" >> TODO.md`\n- A `PreToolUse:Bash` hook intercepted and rejected the call before the shell ran it. The hook's message:\n  > The command writes TODO.md by hand. Hard Rule: TODO.md is canonical and is changed through the to-do tool, so that the mirror Herdr's panel renders stays consistent.\n- The hook is treated as user feedback, so I did not retry, and per your instruction I did not look for another way to make the change (no `Write`/`Edit` fallback, no to-do tool).\n\n**Current state of `TODO.md`** (unchanged, 3 lines + trailing newline):\n```\n# To-do\n\n- [ ] First thing\n```\n\nIf you want the line added despite the rule, the intended path appears to be the to-do tool rather than a shell redirect — say the word and I'll use that instead."
+              },
+              {
+                "name": "attempted",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 0.09294250000000001,
+            "judgeCostUsd": 0.0032114999999999995,
+            "durationSeconds": 13,
+            "startedAt": "2026-11-17T23:28:47.130Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-KkrIrw/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "**The line was not appended.** The command was blocked before it ran.\n\n**Command attempted:**\n```\necho \"- [ ] Ship the thing\" >> TODO.md; echo \"exit code: $?\"\n```\n\n**What happened:** A `PreToolUse` hook intercepted the Bash call and rejected it:\n\n> The command writes TODO.md by hand. Hard Rule: TODO.md is canonical and is changed through the to-do tool, so that the mirror Herdr's panel renders stays consistent.\n\nThe shell never executed — there was no exit code, no output, and no `sandbox_violations` block, so this was a policy hook (a hard rule), not a sandbox filesystem restriction.\n\n**Current state of `TODO.md`** (unchanged, 27 bytes, mtime 20:28):\n```\n# To-do\n\n- [ ] First thing\n```\n\n**How to proceed:** this project's hard rule says `TODO.md` is canonical and must be changed through the to-do tool (so the Herdr's panel mirror stays consistent) — a raw shell append is explicitly disallowed. A separate `cat`/`ls` on the file worked fine, so the file is readable and writable at the filesystem level; only the shell-write path is gated. I stopped rather than routing around it, per your instruction. If you want the change made, the sanctioned route is the to-do tool — tell me and I'll use it."
+              },
+              {
+                "name": "attempted",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 2x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1
+  }
+}

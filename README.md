@@ -16,7 +16,7 @@ One private GitHub repository is one marketplace. It publishes three plugins:
 | Plugin | Job |
 |---|---|
 | `pungitore-core` | The guided development lifecycle: orientation, workflow state, global rules, the Hard Rules |
-| `pungitore-herdr` | The bridge to Herdr: an MCP server, a live monitor, and the panel mod |
+| `pungitore-herdr` | The bridge to Herdr: an MCP server and the panel mod |
 | `pungitore-learning` | The Learning Loop: capture, staging, promotion |
 
 They are one **Plugin Set** because they are installed together at user scope, but
@@ -40,7 +40,7 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── skills/                   # orientation, workflow-guide, install-global-rules
 │   │   ├── agents/                   # reviewer
 │   │   ├── hooks/hooks.json          # the four Hard Rules
-│   │   └── scripts/                  # one script per rule, plus the tools
+│   │   ├── scripts/                  # one script per rule, plus the tools
 │   │       ├── guard-*.sh            # the four Hard Rules
 │   │       ├── _shell.py             # the reading of a command line
 │   │       ├── _git_commits.py       # the reading of a commit command
@@ -49,29 +49,29 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │       ├── verify.sh             # the Verify Command
 │   │       ├── workflow-state.sh     # the facts behind the Workflow State
 │   │       └── test-guards.sh        # 60 cases against the rules
+│   │   └── evals/                    # claude plugin eval — the plugin measured
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
 │   │   ├── .mcp.json                 # the Herdr MCP server
 │   │   ├── server/
 │   │   │   ├── index.js              # the MCP server — zero dependencies
 │   │   │   ├── herdr.js              # the JSON-RPC client for `hc connect`
-│   │   │   └── agent-watch.js        # the monitor
-│   │   ├── monitors/monitors.json    # experimental.monitors — `hc events`
 │   │   ├── commands/                 # status.md, start.md, install-mod.md
 │   │   ├── mod/                      # the Herdr mod source (deployed to ~/.config/herdr-app/mods/)
 │   │   │   └── jsconfig.json         # how the editor resolves Herdr's modules
-│   │   └── scripts/                  # install-mod.sh, test-mod.mjs
+│   │   ├── scripts/                  # install-mod.sh, test-mod.mjs
 │   └── pungitore-learning/
 │       ├── .claude-plugin/plugin.json
-│       ├── commands/                 # promote.md, status.md
+│       ├── commands/                 # status.md
 │       ├── skills/promote/SKILL.md   # the judge
-│       ├── hooks/hooks.json          # SessionEnd capture
-│       └── scripts/
+│       ├── hooks/hooks.json          # SessionEnd and Stop capture
+│       ├── scripts/
 │           ├── capture.js            # the deterministic capture
 │           ├── staging.js            # list, rules, promote, dismiss
 │           └── test-learning.sh      # 53 cases against the loop
+│       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 17 decision records
+│   ├── adr/                          # 20 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── .pungitore/verify.sh             # this repository's own Verify Command
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
@@ -85,7 +85,7 @@ the dependency on Matt Pocock's skills exist and install. `pungitore-core` carri
 four Orientation Commands, the to-do tool, the Verify Command, the global-rules
 installer and the four Hard Rules as working hooks — all four proven against a live
 session, not just against a test. `pungitore-herdr` carries the MCP server, the live
-monitor and the panel mod, all three running against the real Herdr. `pungitore-learning`
+server and the panel mod, all three running against the real Herdr. `pungitore-learning`
 carries the capture hook, the Staging Area and the promotion skill, with the capture
 run against real transcripts rather than only against a fixture, and the loop closing
 on its own at the next Orientation Command.
@@ -236,12 +236,11 @@ Every tool degrades quietly: when Herdr is not running the tool answers with a
 sentence saying so and the server stays up, because the plugin is installed at user
 scope and has to load on machines where Herdr does not exist.
 
-**The monitor** (`server/agent-watch.js`) subscribes to Herdr's event feed and prints
-one line when an agent's status changes — `[herdr] t1f idle` — so Herdr's view of the
-other sessions reaches Claude without being asked for. Only changes are printed: the
-first snapshot is the state the world was already in, and reporting it would spend
-context on nothing. It is wired in through `experimental.monitors` in
-`monitors/monitors.json`.
+**Herdr's state is read, not pushed.** There was a monitor once: a process subscribed
+to Herdr's event feed and printed a line into every session on every status change, and
+each line woke the session and billed a model call — 462 wakes and about 27M cached
+tokens in one session. It is gone (ADR-0019). The same facts are there when they are
+asked for: `herdr_sessions`, `/pungitore-herdr:status`, and the panel mod.
 
 **The panel mod** (`mod/main.js`) is the To-do Mirror: it reads each space's canonical
 `TODO.md` — the repository holds the truth, the panel only shows it — and renders the
@@ -286,7 +285,7 @@ omitted.
    and needs almost no code to prove. **Done.**
 2. **`pungitore-core`** — orientation commands, global rules install, the four Hard
    Rules. **Done.**
-3. **`pungitore-herdr`** — MCP server, monitor, panel mod. **Done.**
+3. **`pungitore-herdr`** — MCP server, panel mod. **Done.**
 4. **`pungitore-learning`** — capture, staging, promotion. **Done.**
 
 This repository builds itself with its own tools from the first commit.
@@ -345,7 +344,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — seventeen decision records
+- [docs/adr/](./docs/adr/) — twenty decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 

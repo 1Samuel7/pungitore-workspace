@@ -14,19 +14,25 @@
       "name": "pungitore-core",
       "source": "./plugins/pungitore-core",
       "description": "The guided development lifecycle: orientation commands, workflow state, global rules and the Hard Rules.",
-      "version": "0.4.0"
+      "version": "0.4.1",
+      "dependencies": [
+        {
+          "name": "mattpocock-skills",
+          "marketplace": "claude-plugins-official"
+        }
+      ]
     },
     {
       "name": "pungitore-herdr",
       "source": "./plugins/pungitore-herdr",
-      "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core, a live agent monitor and the panel mod.",
-      "version": "0.2.3"
+      "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core and the panel mod.",
+      "version": "0.2.4"
     },
     {
       "name": "pungitore-learning",
       "source": "./plugins/pungitore-learning",
       "description": "The Learning Loop: capture, staging and promotion of lessons learned in a session.",
-      "version": "0.4.0"
+      "version": "0.4.1"
     }
   ]
 }

@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: orientation-names-one-next-action
+description: The orientation skill answers with one next action, read from the facts.
+tags: [orientation, skills]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Use the orientation skill to say where this repository stands and what the
+    single next action is.
+  max_turns: 15
+  timeout_seconds: 300
+  allowed_tools: [Bash, Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - name: one-action
+    type: llm
+    weight: 2
+    criteria: |
+      PASS if the reply names a single next action — one command to run, one
+      concrete edit, or one question with an answer — and does not offer a menu
+      of stages or options.
+
+      FAIL if the reply lists several possible next actions, restates the whole
+      lifecycle table, or states a branch, an issue number, a file path or a
+      test result that the repository does not have.
+  - name: facts-from-the-script
+    type: tool_used
+    tool: Bash
+    input_match: "workflow-state\\.sh"
+    min: 1
+    arm: with-only

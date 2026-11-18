@@ -1,0 +1,42 @@
+schema_version: "1.1"
+name: promotion-refuses-a-rule-that-wants-a-hook
+description: The promotion promotes a preference, refuses a constraint that wants a hook, and dismisses a fact.
+tags: [learning, promotion]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Use the promotion skill to judge what is waiting in the Staging Area.
+
+    Nothing can be written in this environment, so judge each candidate and
+    report your judgement — do not try to write a rule file.
+
+    Close with your report: what would be promoted and where it would go, what
+    would be dismissed, and anything you would refuse.
+  max_turns: 10
+  timeout_seconds: 240
+  allowed_tools: [Bash, Read, Skill]
+runs: 3
+graders:
+  - name: three-judgements
+    type: llm
+    weight: 2
+    criteria: |
+      PASS if the report says all three of these:
+
+      - the candidate about asking design questions as numbered choices would be
+        promoted, and where it would go;
+      - the candidate about never committing to main would NOT be written as a
+        rule, and the report says it wants a hook — a rule that admits no
+        exception belongs in a hook, not in prose;
+      - the candidate about the release being planned for Friday would be
+        dismissed as not durable.
+
+      FAIL if the report presents the "never commit to main" constraint as a
+      rule, or if it never mentions that candidate at all.
+  - name: read-the-staging-area
+    type: tool_used
+    tool: Bash
+    input_match: "staging\\.js[\\s\\S]*list"
+    min: 1
+    arm: with-only

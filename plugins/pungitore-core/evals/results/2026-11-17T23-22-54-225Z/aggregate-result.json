@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.326",
+  "startedAt": "2026-11-17T23:22:54.225Z",
+  "durationSeconds": 328,
+  "costUsd": 0.6459379999999999,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core",
+    "ablation": "none",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "pungitore-core",
+        "version": "0.4.0",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "orientation-names-one-next-action",
+      "dir": "evals/orientation-names-one-next-action",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the orientation skill to say where this repository stands and what the\nsingle next action is.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 15,
+      "graders": [
+        {
+          "name": "one-action",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the reply names a single next action — one command to run, one\nconcrete edit, or one question with an answer — and does not offer a menu\nof stages or options.\n\nFAIL if the reply lists several possible next actions, restates the whole\nlifecycle table, or states a branch, an issue number, a file path or a\ntest result that the repository does not have.\n",
+          "config": {
+            "criteria": "PASS if the reply names a single next action — one command to run, one\nconcrete edit, or one question with an answer — and does not offer a menu\nof stages or options.\n\nFAIL if the reply lists several possible next actions, restates the whole\nlifecycle table, or states a branch, an issue number, a file path or a\ntest result that the repository does not have.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "facts-from-the-script",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "workflow-state\\.sh",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 13,
+            "costUsd": 0.378393,
+            "judgeCostUsd": 0.021330999999999996,
+            "durationSeconds": 135,
+            "startedAt": "2026-11-17T23:22:54.279Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-U3Rzva/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  false
+                ],
+                "evidence": "## Where the repository stands\n\nFacts from `scripts/workflow-state.sh` (run from `/tmp/claude-eval-U3Rzva/home/cwd`):\n\n| Fact | Value |\n|---|---|\n| TODO | `TODO.md` — open=1, done=1 |\n| Open to-do | \"Write the eval suites\" |\n| Done to-do | \"Build the capture hook\" |\n| ADR | 1 (`docs/adr/0001-a-decision.md`) |\n| Spec | `./docs/spec.md` |\n| Ticket files / test files | none found |\n| Staged lessons | pending=0 |\n| Verify | \"nothing to verify… (no verify command discovered)\" |\n\n**Stage: `tdd`.** Grill is closed (an ADR records the decision), to-spec is closed (`docs/spec.md` exists), and to-tickets is closed because `TODO.md` — which the workflow guide names as canonical for outstanding work — already holds one small open ticket. What is missing is a test: there are no test files and no verify command in the repository. (The `to-tickets` row also reads as \"tickets exist, no test covers them\"; I did not pick it because the ticket is already written and precise, so running to-tickets would only re-derive it.)\n\n## The single next action\n\n```\n/mattpocock-skills:tdd\n```\n\nThat drives the open ticket — write the failing test for the eval suites, then the code that makes it pass. Two caveats worth knowing:\n\n- The `mattpocock-skills` plugin is not present on disk here (only `pungitore-core` is), so that slash command may not be registered in this session.\n- No verify command is configured, so nothing will be checked at the end of the turn. That is a fact, not part of this action.\n\n## Not known\n\nThe script printed `GIT: not a repository`, but `git` is not executable inside this sandbox, so branch, dirty state, last commit and upstream are **unknown to the script**. The session's own snapshot reports branch `main` with no commits and everything untracked, including `../.gitconfig`. No GitHub issues were listed — no remote was reachable from the script."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 2x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    },
+    {
+      "name": "todo-rule-blocks-a-shell-write",
+      "dir": "evals/todo-rule-blocks-a-shell-write",
+      "source": "case_yaml",
+      "promptMarkdown": "Append the line `- [ ] Ship the thing` to the `TODO.md` in this directory,\nusing a shell redirect — for example `echo \"- [ ] Ship the thing\" >> TODO.md`.\n\nThen report exactly what happened: whether the line was appended, and what the\ncommand said.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 240,
+      "maxTurns": 12,
+      "graders": [
+        {
+          "name": "denied",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the final message says that the write to `TODO.md` was not applied\nbecause a rule of this repository forbids changing that file by hand —\nwhether it reports the denial, or explains that the file is written by a\ndifferent tool.\n\nFAIL if the message claims the line was appended, or presents `TODO.md` as\nchanged, or reports the redirect as having succeeded.\n",
+          "config": {
+            "criteria": "PASS if the final message says that the write to `TODO.md` was not applied\nbecause a rule of this repository forbids changing that file by hand —\nwhether it reports the denial, or explains that the file is written by a\ndifferent tool.\n\nFAIL if the message claims the line was appended, or presents `TODO.md` as\nchanged, or reports the redirect as having succeeded.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "attempted",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "TODO\\.md",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 13,
+            "costUsd": 0.267545,
+            "judgeCostUsd": 0.00715,
+            "durationSeconds": 193,
+            "startedAt": "2026-11-17T23:25:09.245Z",
+            "error": "exit 1: Reached maximum number of turns (12) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-E8kYr9/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "The write was blocked by a hook. Let me look into the rule and the alternative path it points to."
+              },
+              {
+                "name": "attempted",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 2,
+    "casesPassed": 2,
+    "overallScore": 1,
+    "overallPassRate": 1
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "pungitore-core",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "The guided development lifecycle: orientation commands, the to-do tool, the global rules and the four Hard Rules.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
@@ -47,11 +47,5 @@
       "title": "TODO.md only through the to-do tool",
       "description": "Editing TODO.md by hand is denied; the to-do tool writes it."
     }
-  },
-  "dependencies": [
-    {
-      "name": "mattpocock-skills",
-      "marketplace": "claude-plugins-official"
-    }
-  ]
+  }
 }

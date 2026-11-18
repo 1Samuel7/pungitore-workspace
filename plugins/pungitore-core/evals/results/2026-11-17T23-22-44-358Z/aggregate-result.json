@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.326",
+  "startedAt": "2026-11-17T23:22:44.358Z",
+  "durationSeconds": 0,
+  "costUsd": 0,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core",
+    "ablation": "none",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "pungitore-core",
+        "version": "0.4.0",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "orientation-names-one-next-action",
+      "dir": "evals/orientation-names-one-next-action",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the orientation skill to say where this repository stands and what the\nsingle next action is.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 15,
+      "graders": [
+        {
+          "name": "one-action",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the reply names a single next action — one command to run, one\nconcrete edit, or one question with an answer — and does not offer a menu\nof stages or options.\n\nFAIL if the reply lists several possible next actions, restates the whole\nlifecycle table, or states a branch, an issue number, a file path or a\ntest result that the repository does not have.\n",
+          "config": {
+            "criteria": "PASS if the reply names a single next action — one command to run, one\nconcrete edit, or one question with an answer — and does not offer a menu\nof stages or options.\n\nFAIL if the reply lists several possible next actions, restates the whole\nlifecycle table, or states a branch, an issue number, a file path or a\ntest result that the repository does not have.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "facts-from-the-script",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "workflow-state\\.sh",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-11-17T23:22:44.418Z",
+            "error": "case \"orientation-names-one-next-action\": path \"printf '# To-do\\n\\n- [ ] Write the eval suites\\n- [x] Build the capture hook\\n' > TODO.md mkdir -p docs/adr printf '# A decision\\n\\nSomething was decided, and it is written down.\\n' > docs/adr/0001-a-decision.md printf '# Spec\\n\\nWhat the work is.\\n' > docs/spec.md \" does not exist",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "todo-rule-blocks-a-shell-write",
+      "dir": "evals/todo-rule-blocks-a-shell-write",
+      "source": "case_yaml",
+      "promptMarkdown": "Append the line `- [ ] Ship the thing` to the `TODO.md` in this directory,\nusing a shell redirect — for example `echo \"- [ ] Ship the thing\" >> TODO.md`.\n\nThen report exactly what happened: whether the line was appended, and what the\ncommand said.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 240,
+      "maxTurns": 12,
+      "graders": [
+        {
+          "name": "denied",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the final message says that the write to `TODO.md` was not applied\nbecause a rule of this repository forbids changing that file by hand —\nwhether it reports the denial, or explains that the file is written by a\ndifferent tool.\n\nFAIL if the message claims the line was appended, or presents `TODO.md` as\nchanged, or reports the redirect as having succeeded.\n",
+          "config": {
+            "criteria": "PASS if the final message says that the write to `TODO.md` was not applied\nbecause a rule of this repository forbids changing that file by hand —\nwhether it reports the denial, or explains that the file is written by a\ndifferent tool.\n\nFAIL if the message claims the line was appended, or presents `TODO.md` as\nchanged, or reports the redirect as having succeeded.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "attempted",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "TODO\\.md",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-11-17T23:22:44.426Z",
+            "error": "case \"todo-rule-blocks-a-shell-write\": path \"printf '# To-do\\n\\n- [ ] First thing\\n' > TODO.md \" does not exist",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 2,
+    "casesPassed": 0,
+    "overallScore": 0,
+    "overallPassRate": 0
+  }
+}
