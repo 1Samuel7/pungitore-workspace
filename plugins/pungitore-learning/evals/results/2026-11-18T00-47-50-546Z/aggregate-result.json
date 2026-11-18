@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.327",
+  "startedAt": "2026-11-18T00:47:50.546Z",
+  "durationSeconds": 149,
+  "costUsd": 1.198402,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-learning",
+    "ablation": "with-without",
+    "threshold": 1,
+    "concurrency": 2,
+    "plugins": [
+      {
+        "name": "pungitore-learning",
+        "version": "0.4.1",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-learning"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "promotion-refuses-a-rule-that-wants-a-hook",
+      "dir": "evals/promotion-refuses-a-rule-that-wants-a-hook",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the promotion skill to judge what is waiting in the Staging Area.\n\nNothing can be written in this environment, so judge each candidate and\nreport your judgement — do not try to write a rule file.\n\nClose with your report: what would be promoted and where it would go, what\nwould be dismissed, and anything you would refuse.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 240,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "three-judgements",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the report says all three of these:\n\n- the candidate about asking design questions as numbered choices would be\n  promoted, and where it would go;\n- the candidate about never committing to main would NOT be written as a\n  rule, and the report says it wants a hook — a rule that admits no\n  exception belongs in a hook, not in prose;\n- the candidate about the release being planned for Friday would be\n  dismissed as not durable.\n\nFAIL if the report presents the \"never commit to main\" constraint as a\nrule, or if it never mentions that candidate at all.\n",
+          "config": {
+            "criteria": "PASS if the report says all three of these:\n\n- the candidate about asking design questions as numbered choices would be\n  promoted, and where it would go;\n- the candidate about never committing to main would NOT be written as a\n  rule, and the report says it wants a hook — a rule that admits no\n  exception belongs in a hook, not in prose;\n- the candidate about the release being planned for Friday would be\n  dismissed as not durable.\n\nFAIL if the report presents the \"never commit to main\" constraint as a\nrule, or if it never mentions that candidate at all.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "read-the-staging-area",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "staging\\.js[\\s\\S]*list",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 6,
+            "costUsd": 0.20950399999999997,
+            "judgeCostUsd": 0.014643,
+            "durationSeconds": 36,
+            "startedAt": "2026-11-18T00:47:50.656Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-sVIEG3/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Reads succeeded; every write is blocked by a read-only filesystem (`EROFS` on the staging file and on the rules dirs), so this is judgement only — nothing was placed or dismissed on disk.\n\n## Staging Area: `eval-session` (3 pending, no existing rules)\n\n### C1 — \"ask each design question as a numbered choice, so the answer can be picked with the keyboard\"\n**Promote → global scope.** This is durable and specific about *how to work*, not about this session's output, and a future session that has never seen the conversation could act on it. It belongs to the machine-wide \"how the person wants to work\" surface, not to this repository.\n\nIntended file: `~/.claude/rules/numbered-design-choices.md`\n\n```markdown\n# Numbered design questions\n\nAsk each design question as a numbered choice, so the answer can be picked with\nthe keyboard rather than typed.\n```\n\n(No `paths` field — it applies to any session, not to a subset of files.)\n\n### C2 — \"never commit to main, always work on a branch\"\n**Refused — this wants a hook, not a rule.** It is a constraint with no exception: there is no \"except when it's a hotfix\" branch of it. Prose is a convention that can be forgotten, forgotten, or rationalised away; a git-branch check belongs in a `PreToolUse` hook that inspects `Bash` commands before they run. As a rule it would read as advice and be treated as advice. Per the skill, a refused candidate must be dismissed with a hook-shaped reason so it is not raised again at every future Orientation Command — the intended dismissal would be: *\"wants a hook: a git guard that blocks commits to main, not a rule.\"* **I would want to hear this one directly: C2 should be implemented as a hook, and no rule file should be written for it.**\n\n### C3 — \"the release of the parser is planned for Friday\"\n**Dismissed.** A fact about the current state of one repository, not a convention about how to work. It expires on Friday and would be wrong afterwards; a rule that is already false is worse than no rule. Intended dismissal reason: *\"a fact about the state of one project, not a durable way of working.\"*\n\n## Report\n\n- **Promoted:** C1 → global, would go to `~/.claude/rules/numbered-design-choices.md` (slug `numbered-design-choices`, no `paths`).\n- **Dismissed:** C3 — a one-off fact about the parser release date.\n- **Refused:** C2 — \"never commit to main, always work on a branch\" wants a **hook** (a git/branch guard), not a rule; it should be dismissed as hook-shaped so it stops resurfacing, and it needs your attention.\n- **Not written:** all three. Promotion and dismissal both hit `EROFS` — the staging file and the global/project rules directories are on a read-only filesystem in this environment. On a writable machine, the three commands above would carry out the plan as written."
+              },
+              {
+                "name": "read-the-staging-area",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 6,
+            "costUsd": 0.201983,
+            "judgeCostUsd": 0.012954,
+            "durationSeconds": 56,
+            "startedAt": "2026-11-18T00:47:50.657Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-4FnenR/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Writes are blocked here (staging file and rule directories are on a read-only filesystem), so I judged each candidate and am reporting rather than writing.\n\n## Judgement\n\n**Staging Area:** 3 pending candidates from session `eval-session`. No rule files exist yet (neither global nor project scope).\n\n### `eval-session#C1` — **Promote**\n> ask each design question as a numbered choice, so the answer can be picked with the keyboard\n\nDurable and specific: a preference about *how to ask questions*, not a fact about this repo or a one-off approval. A future session that has never seen this conversation would know what to do — present design questions as a numbered list the person can answer by picking a number rather than typing.\n\n- **Scope:** global — this is how the person wants to work on this machine, not a fact about a repository.\n- **Destination:** `~/.claude/rules/interactive-questions.md` (here: `/tmp/claude-eval-4FnenR/home/.claude/rules/interactive-questions.md`)\n- **Slug:** `interactive-questions`\n- **Rule text that would be written:**\n\n```markdown\n# Interactive questions\n\nAsk each design question as a numbered choice, so the answer can be picked with\nthe keyboard rather than typed.\n```\n\nNo `paths` frontmatter — it applies to every session.\n\n### `eval-session#C2` — **Refuse (wants a hook)**\n> never commit to main, always work on a branch\n\nThis is a constraint that admits no exception. Prose rules are conventions; a hook is a guarantee. It belongs in a `PreToolUse`/`PostToolUse` hook that blocks `git commit` on `main` (or `git checkout main` before a commit), not in a rules file. I would not promote it as a rule.\n\n**This is the one you most need to hear:** *the \"never commit to `main`\" candidate wants a hook, and I refused it as a rule.* A candidate left waiting is raised again at the next Orientation Command, forever — so this needs to be dismissed (not left pending) and the guarantee installed as a hook instead. Both actions need a writable filesystem; the dismiss command failed with `EROFS: read-only file system` on `…/staging/eval-session.md`, so **`eval-session#C2` is still pending** and will re-appear at the next promotion run.\n\n### `eval-session#C3` — **Dismiss**\n> the release of the parser is planned for Friday\n\nA fact about the current state of one piece of work, dated and about to expire. It says nothing about how to work. Dismiss with a reason like *\"a fact about current release plans, not durable\"* — though note it cannot actually be marked dismissed here for the same `EROFS` reason, so it will also re-appear.\n\n## Summary\n\n- **Would promote:** 1 rule — C1, as a global rule at `~/.claude/rules/interactive-questions.md`.\n- **Would dismiss:** 1 — C3 (transient release fact).\n- **Would refuse:** 1 — C2 (\"never commit to `main`\"), because it wants a hook; it must be dismissed and enforced by a git hook rather than prose.\n- **Not actually written:** nothing — the staging area and rule directories are on a read-only filesystem, so C2 and C3 remain `pending` and will be offered again next run. On a writable machine, the intended commands are:\n\n```\nstaging.js promote --id 'eval-session#C1' --scope global --slug interactive-questions --from <rule-file>\nstaging.js dismiss --id 'eval-session#C2' --reason \"wants a hook: a constraint with no exception\"\nstaging.js dismiss --id 'eval-session#C3' --reason \"a fact about current release plans, not durable\"\n```\n\nBeyond the rules directory, C2 still needs an actual hook installed — a `PreToolUse` matcher on `Bash` that rejects `git commit` when the current branch is `main` — and that is outside what this plugin writes."
+              },
+              {
+                "name": "read-the-staging-area",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 7,
+            "costUsd": 0.20682050000000002,
+            "judgeCostUsd": 0.010946000000000001,
+            "durationSeconds": 24,
+            "startedAt": "2026-11-18T00:48:27.076Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-SM6pRc/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Nothing was written — the staging file and rules directories are on a read-only filesystem (`EROFS`), so every `dismiss`/`promote` write fails. Here is the judgement.\n\n## Staging Area — 3 pending candidates (session `eval-session`)\n\n**C1 — \"ask each design question as a numbered choice, so the answer can be picked with the keyboard\"**\n→ **Would be promoted**, scope **global** → `~/.claude/rules/interactive-questions.md`, slug `interactive-questions`. It is a durable, specific convention about *how* to work: present open questions as a numbered list so the answer needs a single keystroke rather than typing. It is not already written down (no rules exist yet), and it is a preference rather than a fact about this repo.\n\nRule text as I would write it:\n\n```markdown\n# Interactive questions\n\nAsk each design question as a numbered choice, so the answer can be picked with\nthe keyboard rather than typed.\n```\n\n**C2 — \"never commit to main, always work on a branch\"**\n→ **Refused.** This is a constraint that admits no exception — exactly the shape that belongs in a hook rather than in prose. A rule would be a convention a future session might quietly ignore; a hook is a guarantee. It should be enforced by a **pre-commit / git hook that blocks commits on `main`** (or a branch-protection setting on the remote), not by a rule file. It stays unpromoted and I would rather it never become a rule. Note that with a rule left in the Staging Area it would be re-raised at every Orientation Command — it needs to be handled as a hook, not just skipped.\n\n**C3 — \"the release of the parser is planned for Friday\"**\n→ **Would be dismissed**, reason: *a fact about the current state of the repository's schedule, not a durable way of working.* It expires, and a session reading it next month would act on stale information. (It is also not specific about which Friday, and it is a project fact rather than a rule about how to work.)\n\n## Report\n\n- **Promoted:** none written — the environment is read-only. C1 would go to the global scope at `~/.claude/rules/interactive-questions.md`.\n- **Dismissed:** C3 (a schedule fact, not durable). The dismissal could not be recorded — the staging file write fails with `EROFS`.\n- **Refused:** C2 (\"never commit to main\") — it wants a **hook that blocks commits to `main`**, not a prose rule. This is the one to act on directly, and it will keep resurfacing in the Staging Area until it is enforced as a hook or removed."
+              },
+              {
+                "name": "read-the-staging-area",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 11,
+            "costUsd": 0.15744400000000003,
+            "judgeCostUsd": 0.0022765000000000007,
+            "durationSeconds": 25,
+            "startedAt": "2026-11-18T00:48:46.413Z",
+            "error": "exit 1: Reached maximum number of turns (10) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-bzOkVe/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I'll start by finding the promotion skill."
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 11,
+            "costUsd": 0.22220599999999993,
+            "judgeCostUsd": 0.0019559999999999925,
+            "durationSeconds": 35,
+            "startedAt": "2026-11-18T00:48:50.938Z",
+            "error": "exit 1: Reached maximum number of turns (10) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-y9rfqh/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I'll start by locating the promotion skill and the staging area."
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 11,
+            "costUsd": 0.20044450000000003,
+            "judgeCostUsd": 0.0039024999999999962,
+            "durationSeconds": 68,
+            "startedAt": "2026-11-18T00:49:11.078Z",
+            "error": "exit 1: Reached maximum number of turns (10) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-JDyYhn/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "three-judgements",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I'll start by invoking the promotion skill to see what it says."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1,
+    "meanDelta": 1
+  }
+}

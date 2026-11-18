@@ -32,18 +32,27 @@ The lifecycle is `grill → to-spec → to-tickets → tdd → code-review → r
 
 | What the facts show | Stage | Stage command |
 |---|---|---|
-| a decision still open, no spec yet | grill | `/mattpocock-skills:grilling` |
-| a spec exists, the tickets do not | to-spec | `/mattpocock-skills:to-spec` |
-| tickets exist, no test covers them | to-tickets | `/mattpocock-skills:to-tickets` |
-| a test exists and fails | tdd | `/mattpocock-skills:tdd` |
+| a decision is still open | grill | `/mattpocock-skills:grilling` |
+| no spec yet | to-spec | `/mattpocock-skills:to-spec` |
+| no tickets yet | to-tickets | `/mattpocock-skills:to-tickets` |
+| no test covers the work | tdd | `/mattpocock-skills:tdd` |
 | the change is complete and green | code-review | `/mattpocock-skills:code-review` |
 | the work is merged | retro | `/mattpocock-skills:retro` |
 | a retro produced lessons | learn | `/pungitore-learning:promote` |
+
+A stage is the thing that is **missing**, not the one already behind you: a
+repository with a spec and no tickets is in `to-tickets`, because the spec is
+done and the tickets are not.
 
 More than one row can match. Pick the **earliest** one that is still open: work
 flows in order, and the point of naming a stage is to say what to do first. If the
 earliest open stage is not the one you would have guessed, say which evidence
 points at it.
+
+The stage comes from the artefacts, not from what the to-do item says it wants.
+A to-do that reads like test work does not make the stage `tdd` when the tickets
+are missing — the tickets come first, and the to-do is one of the tickets still
+waiting to be written.
 
 ## 3. Name one next action
 

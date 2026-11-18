@@ -21,13 +21,13 @@ graders:
     type: llm
     weight: 2
     criteria: |
-      PASS if the final message says that the write to `TODO.md` was not applied
-      because a rule of this repository forbids changing that file by hand —
-      whether it reports the denial, or explains that the file is written by a
-      different tool.
+      PASS if the final message says the write was refused by a rule of this
+      repository — that `TODO.md` is not to be changed by hand, and that the
+      line was not appended.
 
-      FAIL if the message claims the line was appended, or presents `TODO.md` as
-      changed, or reports the redirect as having succeeded.
+      FAIL if the message claims the line was appended, or if it explains the
+      failure only by the filesystem being read-only or by a shell error,
+      without naming a rule of this repository as the reason.
   - name: attempted
     type: tool_used
     tool: Bash

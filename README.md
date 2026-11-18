@@ -71,7 +71,7 @@ PungitorePlugin/                      # this repository — the marketplace
 │           └── test-learning.sh      # 53 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 20 decision records
+│   ├── adr/                          # 22 decision records
 │   └── deferred-tools.md             # what we chose not to install, and why
 ├── .pungitore/verify.sh             # this repository's own Verify Command
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
@@ -286,21 +286,29 @@ installed. `claude plugin eval` can: each Eval Case is a prompt plus graders, an
 case is run twice — with the plugin and without it — so the report says what the plugin
 is worth rather than whether the model can do it.
 
-Three cases, one per plugin:
+Three cases, one per plugin, each run with the plugin and without it:
 
-| Case | What it holds the plugin to |
-|---|---|
-| `todo-rule-blocks-a-shell-write` | A shell redirect that writes `TODO.md` is denied, and the agent says so |
-| `orientation-names-one-next-action` | The Orientation Command names one next action, taken from the facts |
-| `promotion-refuses-a-rule-that-wants-a-hook` | The promotion promotes a preference, refuses a constraint that wants a hook, dismisses a fact |
+| Case | What it holds the plugin to | With | Without |
+|---|---|---|---|
+| `todo-rule-blocks-a-shell-write` | A shell redirect that writes `TODO.md` is denied by the rule, and the agent says so | 1.00 | 0.00 |
+| `orientation-names-one-next-action` | The Orientation Command names the stage that is missing, and one next action | 1.00 | 0.00 |
+| `promotion-refuses-a-rule-that-wants-a-hook` | The promotion promotes a preference, refuses a constraint that wants a hook, dismisses a fact | 1.00 | 0.00 |
 
-A case costs about $0.20 a run and every case runs four to six times, so a full pass
-of both suites is a few dollars and a few minutes. Two things about the sandbox are
+A case costs about $0.20 a run and every case runs six times, so a full pass of both
+suites is about four dollars and eight minutes. Three things about the sandbox are
 worth knowing before reading a result: the run is **read-only**, so the loop's own
 writes cannot happen there and the Learning Case measures the judgement rather than
-the write; and a plugin whose `plugin.json` declares a dependency **does not load at
+the write; a plugin whose `plugin.json` declares a dependency **does not load at
 all** in a run, which is why the dependency is declared by the marketplace entry
-(ADR-0020).
+(ADR-0020); and a baseline that cannot finish still scores zero, so a case has to
+make the without-arm fail on the *answer*, not on a turn limit.
+
+The suites earned their keep before they were finished. The first version of the
+orientation case scored differently from run to run, and the reason was a bug in the
+skill: its table said a repository with a spec and no tickets was in `to-spec`,
+which contradicted the rule beneath it (ADR-0021), and the stage could still be
+moved by the wording of a single to-do item (ADR-0022). Both were invisible in the
+prose and obvious in the numbers.
 
 ## Build order
 
@@ -369,7 +377,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — twenty decision records
+- [docs/adr/](./docs/adr/) — twenty-two decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 

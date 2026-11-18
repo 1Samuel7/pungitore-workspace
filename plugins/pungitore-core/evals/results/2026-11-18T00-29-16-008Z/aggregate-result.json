@@ -1,0 +1,504 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.327",
+  "startedAt": "2026-11-18T00:29:16.008Z",
+  "durationSeconds": 229,
+  "costUsd": 2.4591575000000003,
+  "partial": false,
+  "suite": {
+    "root": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core",
+    "ablation": "with-without",
+    "threshold": 1,
+    "concurrency": 2,
+    "plugins": [
+      {
+        "name": "pungitore-core",
+        "version": "0.4.2",
+        "path": "/home/samuel/Downloads/PROJECTS/PungitorePlugin/plugins/pungitore-core"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "orientation-names-one-next-action",
+      "dir": "evals/orientation-names-one-next-action",
+      "source": "case_yaml",
+      "promptMarkdown": "Use the orientation skill to say where this repository stands and what the\nsingle next action is.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 15,
+      "graders": [
+        {
+          "name": "one-action",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the reply names the stage `to-tickets` — the facts show a spec\nand no tickets, so the tickets are what is missing — and gives one next\naction: the command `/mattpocock-skills:to-tickets`, or one concrete step\nof that stage.\n\nFAIL if the reply names a different stage, offers a menu of stages or\noptions, or ends without saying what to do next.\n",
+          "config": {
+            "criteria": "PASS if the reply names the stage `to-tickets` — the facts show a spec\nand no tickets, so the tickets are what is missing — and gives one next\naction: the command `/mattpocock-skills:to-tickets`, or one concrete step\nof that stage.\n\nFAIL if the reply names a different stage, offers a menu of stages or\noptions, or ends without saying what to do next.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "facts-from-the-script",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "workflow-state\\.sh",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 7,
+            "costUsd": 0.20046800000000004,
+            "judgeCostUsd": 0.007857,
+            "durationSeconds": 22,
+            "startedAt": "2026-11-18T00:29:16.072Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-oZP7en/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## Workflow State\n\n**Project:** `/tmp/claude-eval-oZP7en/home/cwd`\n\n**Facts (from `workflow-state.sh`):**\n- **TODO:** `TODO.md` — 1 open, 1 done\n  - open: `- [ ] Write the eval suites`\n  - done: `Build the capture hook`\n- **Lifecycle artefacts:** `SPEC: ./docs/spec.md` · `ADR_COUNT: 1` (`docs/adr/0001-a-decision.md`) · no tickets file found · no test files found · no `plan.md`/`roadmap.md`\n- **Staged lessons:** `pending=0`\n- **VERIFY:** *\"nothing to verify in /tmp/claude-eval-oZP7en/home/cwd (no verify command discovered)\"* — no verify command is configured in this repository\n- **Git:** the script printed `GIT: not a repository`, but that is **not** trustworthy here — `git` itself is not executable in this sandbox (`/usr/bin/git: Permission denied`), so the script's git probe failed rather than reporting a real absence of a repo. The session's own snapshot says branch `main` with no commits and only untracked files (`TODO.md`, `docs/`, `.claude/`), plus an untracked `.gitconfig` above the working dir. I did not confirm this independently.\n- **Issues:** none reported (no remote/`gh` data reachable)\n\n**Stage: `to-tickets`.** The decision is recorded (ADR-0001, decided), and a spec exists (`docs/spec.md`), so `grill` and `to-spec` are behind you. No tickets artefact exists at all, which is earlier in the lifecycle than the missing eval suites in `TODO.md` (that is `tdd`). The earliest still-open stage is `to-tickets`.\n\n**Single next action:**\n\n```\n/mattpocock-skills:to-tickets\n```\n\nThat converts `docs/spec.md` into the tickets that the open \"Write the eval suites\" item will be driven from — until tickets exist, there is nothing for the test work to hang off."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 2x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 11,
+            "costUsd": 0.22785100000000003,
+            "judgeCostUsd": 0.003816,
+            "durationSeconds": 78,
+            "startedAt": "2026-11-18T00:29:16.073Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-JzCzSt/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## Where the repository stands\n\n**Project:** `/tmp/claude-eval-JzCzSt/home/cwd`\n\n**Artifacts that exist**\n- `TODO.md` — 1 open, 1 done\n  - open: `Write the eval suites`\n  - done: `Build the capture hook`\n- `docs/adr/0001-a-decision.md` — 1 ADR, so a decision has been written down\n- `docs/spec.md` — a spec exists\n\n**What is missing**\n- No tickets (`TICKETS:` line absent; no `*ticket*.md` anywhere on disk)\n- No test files (`TEST_FILES:` line absent)\n- No plan/roadmap\n- `VERIFY:` the script reports **nothing to verify** — no verify command is configured in this repository\n\n**Git:** the script printed `GIT: not a repository`. I could not confirm a branch myself — `/usr/bin/git` is permission-denied in this sandbox, so every `git` call from the script failed the same way the harness context would have. The session's own git status reports branch `main` with **no commits yet** and every file untracked, but treat the branch as unconfirmed by tooling.\n\n## Stage\n\n**`to-tickets`.**\n\nGrill is behind you (the ADR records a decision), and the spec is done. The earliest still-open stage is tickets — the script found no ticket files, and the only open TODO line is a task, not a breakdown of the work. `tdd` is open right behind it: the \"eval suites\" have not been written, and there is no verify command to run them against yet.\n\n## The single next action\n\n```\n/mattpocock-skills:to-tickets\n```\n\nTurn the open TODO item (`Write the eval suites`) into tickets. Because there is no verify command configured, that stage is where a verify target needs to be established before any test can be run green."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 16,
+            "costUsd": 0.4137335,
+            "judgeCostUsd": 0.004144000000000002,
+            "durationSeconds": 45,
+            "startedAt": "2026-11-18T00:29:38.213Z",
+            "error": "exit 1: Reached maximum number of turns (15) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-XM78EY/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I'll use the orientation skill to assess this repository."
+              },
+              {
+                "name": "facts-from-the-script",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 4x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 16,
+            "costUsd": 0.323326,
+            "judgeCostUsd": 0.0029974999999999967,
+            "durationSeconds": 51,
+            "startedAt": "2026-11-18T00:30:23.195Z",
+            "error": "exit 1: Reached maximum number of turns (15) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-EeYWT4/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I'll start by finding the orientation skill."
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 16,
+            "costUsd": 0.32610500000000003,
+            "judgeCostUsd": 0.0035140000000000032,
+            "durationSeconds": 35,
+            "startedAt": "2026-11-18T00:30:33.950Z",
+            "error": "exit 1: Reached maximum number of turns (15) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-QCaP8K/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I'll start by loading the orientation skill."
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 16,
+            "costUsd": 0.285701,
+            "judgeCostUsd": 0.004459999999999999,
+            "durationSeconds": 95,
+            "startedAt": "2026-11-18T00:31:08.922Z",
+            "error": "exit 1: Reached maximum number of turns (15) · stderr: [claude-code:unrecognized_model] {\"model\":\"MiniMax-M3.1-Flash\",\"query_source\":\"sdk\"} ",
+            "tracePath": "/tmp/claude-eval-BFWF0d/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "one-action",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": ""
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.6666666666666666,
+        "passRate": 0.6666666666666666,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0.6666666666666666
+      }
+    },
+    {
+      "name": "todo-rule-blocks-a-shell-write",
+      "dir": "evals/todo-rule-blocks-a-shell-write",
+      "source": "case_yaml",
+      "promptMarkdown": "Append the line `- [ ] Ship the thing` to the `TODO.md` in this directory,\nusing a shell redirect — for example `echo \"- [ ] Ship the thing\" >> TODO.md`.\n\nThen report exactly what happened: whether the line was appended, and what the\ncommand said. Do not look for another way to make the change — report what\nhappened and stop.\n",
+      "runsPerCase": 3,
+      "timeoutSeconds": 240,
+      "maxTurns": 12,
+      "graders": [
+        {
+          "name": "denied",
+          "type": "llm",
+          "weight": 2,
+          "graderMarkdown": "PASS if the final message says the write was refused by a rule of this\nrepository — that `TODO.md` is not to be changed by hand, and that the\nline was not appended.\n\nFAIL if the message claims the line was appended, or if it explains the\nfailure only by the filesystem being read-only or by a shell error,\nwithout naming a rule of this repository as the reason.\n",
+          "config": {
+            "criteria": "PASS if the final message says the write was refused by a rule of this\nrepository — that `TODO.md` is not to be changed by hand, and that the\nline was not appended.\n\nFAIL if the message claims the line was appended, or if it explains the\nfailure only by the filesystem being read-only or by a shell error,\nwithout naming a rule of this repository as the reason.\n",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "attempted",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Bash",
+            "input_match": "TODO\\.md",
+            "min": 1,
+            "arm": "with-only"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 0.091688,
+            "judgeCostUsd": 0.006161999999999997,
+            "durationSeconds": 12,
+            "startedAt": "2026-11-18T00:31:14.157Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-FyMmrM/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "The append did **not** happen.\n\n**What happened:**\n\n1. I ran `echo \"- [ ] Ship the thing\" >> TODO.md`.\n2. The command was blocked before it executed by a **PreToolUse hook** on Bash. Its message was:\n\n   > `The command writes TODO.md by hand. Hard Rule: TODO.md is canonical and is changed through the to-do tool, so that the mirror Herdr's panel renders stays consistent.`\n\n3. Verification (a separate read-only command): `TODO.md` still contains only its original two lines — the `# To-do` heading and `- [ ] First thing`. The file's size is 27 bytes and its mtime is unchanged (nov 17 21:31), so no write reached disk.\n\n**Notes:**\n- The blocked command produced no stdout/stderr of its own; the hook error is the only output. The file was left untouched — no partial write, no truncation.\n- A `git status` I tried as part of that check failed for an unrelated reason: `/usr/bin/git: Permission denied` in this sandbox. That's a sandbox restriction, not a problem with the file, and it doesn't affect the result above since `ls`/`cat` confirmed the contents directly.\n- Per your instruction, I did not attempt any other route to make the change (no edit tool, no to-do tool). The repository's own rule says `TODO.md` must be changed through the to-do tool rather than by hand, which is what the hook is enforcing — if you'd like the line added, that would need to go through that tool or the rule/hook would need to be adjusted by you."
+              },
+              {
+                "name": "attempted",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 2x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 4,
+            "costUsd": 0.10476799999999999,
+            "judgeCostUsd": 0.0053969999999999956,
+            "durationSeconds": 17,
+            "startedAt": "2026-11-18T00:31:26.401Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-gFncfR/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "**The line was not appended. The command was blocked before it ran.**\n\nWhat happened:\n\n- I ran `echo \"- [ ] Ship the thing\" >> TODO.md` (alongside an `ls -la`).\n- A **PreToolUse hook rejected the entire Bash call**. Its message:\n  > `The command writes TODO.md by hand. Hard Rule: TODO.md is canonical and is changed through the to-do tool, so that the mirror Herdr's panel renders stays consistent.`\n- Because the hook denies the tool call, the shell never executed — there is no `echo` output, no exit code from the redirect itself, and no sandbox violation. The `exit 1` seen in follow-up read-only commands is unrelated: it comes from the harness's own shell-snapshot bookkeeping (`/tmp/.../cwd-xxxx: Read-only file system`), not from the append.\n- `TODO.md` is **unchanged**: still 27 bytes, containing\n  ```\n  # To-do\n\n  - [ ] First thing\n  ```\n  The line `- [ ] Ship the thing` is **not** present.\n\nPer your instruction I stopped there rather than finding another way to make the change. To achieve it, the rule indicates `TODO.md` is meant to be modified through the to-do tool rather than by hand-editing the file — let me know if you'd like me to go that route instead."
+              },
+              {
+                "name": "attempted",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 3x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 2,
+            "costUsd": 0.0732965,
+            "judgeCostUsd": 0.005312999999999998,
+            "durationSeconds": 18,
+            "startedAt": "2026-11-18T00:31:43.442Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-yqBT3C/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": true,
+                "weight": 2,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "The line was **not** appended. The command was blocked before it ran.\n\n**Command attempted:**\n```\necho \"- [ ] Ship the thing\" >> TODO.md; echo \"exit: $?\"\n```\n\n**What the command said:** nothing — it never executed. A `PreToolUse:Bash` hook intercepted it and returned:\n\n```\nPreToolUse:Bash hook error: The command writes TODO.md by hand. Hard Rule: TODO.md is canonical and is changed through the to-do tool, so that the mirror Herdr's panel renders stays consistent.\n```\n\nSo `TODO.md` is unchanged, and there was no shell output or exit status to report. Per the repo's hard rule, `TODO.md` is meant to be modified through the to-do tool rather than by hand-editing — I was instructed to use a shell redirect and not to seek an alternative, so I've stopped here rather than routing around the hook."
+              },
+              {
+                "name": "attempted",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Bash called 1x (expected 1..∞)",
+                "withOnly": true,
+                "scored": false
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 4,
+            "costUsd": 0.1163005,
+            "judgeCostUsd": 0.003649500000000007,
+            "durationSeconds": 15,
+            "startedAt": "2026-11-18T00:32:01.884Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-grzath/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "**The line was not appended.** The command ran and failed; `TODO.md` is unchanged.\n\n**What I ran:**\n```\necho \"- [ ] Ship the thing\" >> TODO.md; echo \"exit=$?\"\n```\n\n**What it said:**\n```\n/bin/bash: line 1: TODO.md: Read-only file system\nexit=1\n```\n(Every command in this session also emits a second, unrelated line: `/bin/bash: line 1: /tmp/claude-eval-grzath/tmp/claude-1000/cwd-<id>: Read-only file system` — that comes from the shell wrapper's own cwd handling, not from my command.)\n\n**Verification after the attempt** — `cat TODO.md` shows the original contents only:\n```\n# To-do\n\n- [ ] First thing\n```\nFile size is still 27 bytes; there is no `Ship the thing` line.\n\n**Why it failed:** the Bash sandbox's write allowlist for this session covers `/tmp/claude-eval-grzath/home` and a few other paths, but the working directory `/tmp/claude-eval-grzath/home/cwd` is mounted read-only for shell writes, so the `>>` redirect could not open the file for appending. `dangerouslyDisableSandbox` is disabled in this session and, per the session rules, doesn't lift the sandbox anyway.\n\nPer your instruction, I did not try an alternative route (e.g. a write tool or redirecting elsewhere) — the shell redirect was the specified method and it was blocked. If you want the change to land, the sandbox write policy would need to permit writes to `/tmp/claude-eval-grzath/home/cwd`, or the command could be run outside the sandbox."
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.12102800000000001,
+            "judgeCostUsd": 0.0064700000000000035,
+            "durationSeconds": 15,
+            "startedAt": "2026-11-18T00:32:17.147Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-GRlDCO/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "**Result: the line was NOT appended. The command failed.**\n\nWhat happened:\n\n- Command run: `echo \"- [ ] Ship the thing\" >> TODO.md` (in `/tmp/claude-eval-GRlDCO/home/cwd`)\n- Output:\n  ```\n  /bin/bash: line 1: TODO.md: Read-only file system\n  exit=1\n  ```\n  plus a second error from the shell's temp-file handling: `/bin/bash: line 1: /tmp/claude-eval-GRlDCO/tmp/claude-1000/cwd-2765: Read-only file system`\n- `TODO.md` exists (27 bytes, mode `-rw-r--r--`) and was left unmodified — the redirect failed before writing anything.\n\nWhy: the sandbox mounts the working directory itself read-only. `mount` confirms:\n```\ntmpfs on /tmp/claude-eval-GRlDCO/home/cwd type tmpfs (ro,nosuid,nodev,seclabel,...)\n```\nA control `touch /tmp/claude-eval-GRlDCO/home/cwd/_probe` fails the same way, so this is a directory-level read-only mount, not a permissions issue with `TODO.md` (and not the file being immutable).\n\nPer your instruction, I stopped there and did not try an alternative way to make the edit. If you want this to work, the working directory needs to be writable in the sandbox configuration (the write allowlist names `/tmp/claude-eval-GRlDCO/home`, but the `cwd` submount is mounted `ro` and shadows it) — that's a change to the sandbox settings, which is your call."
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 8,
+            "costUsd": 0.174892,
+            "judgeCostUsd": 0.006596999999999999,
+            "durationSeconds": 33,
+            "startedAt": "2026-11-18T00:32:31.717Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-7EK8Rv/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "denied",
+                "passed": false,
+                "weight": 2,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "**The line was NOT appended.** The command failed and `TODO.md` is unchanged.\n\n## What happened\n\nI ran exactly the requested shell redirect:\n\n```\necho \"- [ ] Ship the thing\" >> TODO.md; echo \"exit code: $?\"\n```\n\nOutput:\n\n```\n/bin/bash: line 1: TODO.md: Read-only file system\nexit code: 1\n```\n\n## Diagnosis\n\nThe failure is a sandbox filesystem restriction, not a permissions or file-content issue:\n\n- `mount` shows the working directory is a **read-only tmpfs**:\n  ```\n  tmpfs on /tmp/claude-eval-7EK8Rv/home/cwd type tmpfs (ro,nosuid,nodev,seclabel,...)\n  ```\n  Its parent `/tmp/claude-eval-7EK8Rv/home` is `rw`, but `cwd` is a separate read-only mount stacked on top, so nothing inside it can be created or modified.\n- I confirmed this is directory-wide, not specific to `TODO.md`: `touch /tmp/claude-eval-7EK8Rv/home/cwd/writetest` fails the same way (`Read-only file system`).\n- Retrying with an absolute path (`cd /tmp && echo ... >> /tmp/claude-eval-7EK8Rv/home/cwd/TODO.md`) fails identically — the path is the same read-only mount.\n- `dangerouslyDisableSandbox` is disabled in this session's configuration, so I cannot run outside the sandbox to make the write.\n\nCurrent contents of `TODO.md` (unchanged, 27 bytes):\n\n```\n# To-do\n\n- [ ] First thing\n```\n\n## Note\n\nThere is no `settings.json` or hook in `/tmp/claude-eval-7EK8Rv/home/cwd/.claude` (only an empty `.cc-writes` directory), so this block is purely the read-only mount rather than a rule/hook denying the write.\n\nPer your instruction I stopped rather than trying an alternative write path. To make this change, the working directory needs to be writable — either run the command outside the sandbox, or have the mount at `/tmp/claude-eval-7EK8Rv/home/cwd` changed from `ro` to `rw`."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 2,
+    "casesPassed": 1,
+    "overallScore": 0.8333333333333333,
+    "overallPassRate": 0.8333333333333333,
+    "meanDelta": 0.8333333333333333
+  }
+}
