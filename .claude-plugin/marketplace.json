@@ -14,7 +14,7 @@
       "name": "pungitore-core",
       "source": "./plugins/pungitore-core",
       "description": "The guided development lifecycle: orientation commands, workflow state, global rules and the Hard Rules.",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "dependencies": [
         {
           "name": "mattpocock-skills",
