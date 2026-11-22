@@ -3,7 +3,8 @@
 A personal Claude Code plugin marketplace that installs a guided development
 workflow — skills, rules, hooks and an automatic learning loop — across every
 Claude Code environment the user works in, with Herdr as the visual surface for
-to-dos and plans.
+to-dos and plans. The marketplace and the Herdr setup it installs live in one
+repository, the Workspace.
 
 ## Language
 
@@ -26,6 +27,18 @@ The three plugins published by this marketplace and installed together at user s
 One set, three plugins, so that the riskiest piece can be removed without removing
 the rest.
 _Avoid_: bundle, suite
+
+**Workspace**:
+The single repository holding both halves of the project: the plugin marketplace
+and the Herdr setup. One repository, so the whole project installs from one place
+and the two halves are versioned together.
+_Avoid_: monorepo, repo
+
+**Herdr Setup**:
+The mods, the layout, the themes, the key bindings and the settings that make a
+Herdr window look and behave the way this one's does. It ships inside the Herdr
+Bridge plugin and is installed into Herdr's app home.
+_Avoid_: config, theme pack, skin
 
 **Hard Rule**:
 A constraint that admits no exception and is therefore enforced in code — a hook

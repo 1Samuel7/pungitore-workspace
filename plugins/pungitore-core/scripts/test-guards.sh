@@ -238,7 +238,7 @@ mkdir -p "$WORK/cfg"
 cat > "$WORK/cfg/settings.json" <<'JSON'
 {
   "pluginConfigs": {
-    "pungitore-core@pungitore": {
+    "pungitore-core@pungitore-workspace": {
       "options": {
         "verifyBeforeEnd": true,
         "noCommitToMain": false

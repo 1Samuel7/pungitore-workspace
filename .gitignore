@@ -13,7 +13,26 @@ report.html
 
 # Herdr's generated type declarations — rewritten by gpui-shell on every run,
 # and a committed copy could only ever be the stale one.
+gpui-kit.d.ts
 plugins/pungitore-herdr/mods/**/*.d.ts
+
+# Herdr's own bookkeeping, at the root of an app home: written by the app,
+# not by hand.
+/shared.json
+/shared.json.corrupt-*
+/seen.json
+/installed.json
+/view.json
+/window.json
+/windows.json
+/data/
+/frame/
+/icons/
+/telemetry/
+
+# Scratch.
+minimax-five-hour-window.html
+*.log
 
 # Source document (third-party material, kept on disk but not vendored here)
 *.epub

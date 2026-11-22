@@ -1,7 +1,9 @@
-# CLAUDE.md — pungitore
+# CLAUDE.md — pungitore-workspace
 
-This repository is a Claude Code plugin marketplace. It publishes three plugins:
-`pungitore-core`, `pungitore-herdr` and `pungitore-learning`.
+This repository is a Claude Code plugin marketplace and the Herdr setup it
+installs. It publishes three plugins — `pungitore-core`, `pungitore-herdr` and
+`pungitore-learning` — and the setup lives inside `pungitore-herdr`, under
+`mods/` and `workspace/`.
 
 Read `README.md` for the design and `GLOSSARY.md` for the vocabulary before changing
 anything here.
@@ -26,10 +28,10 @@ anything here.
 - Verify every manifest change with `claude plugin validate .` and
   `claude plugin validate plugins/<name>/`.
 - **Bump the plugin `version` before pushing a change you want installed.** The
-  install cache is keyed by version — `~/.claude/plugins/cache/pungitore/<plugin>/<version>/`
+  install cache is keyed by version — `~/.claude/plugins/cache/pungitore-workspace/<plugin>/<version>/`
   — so `claude plugin update` reports "already at the latest version" and never
   re-fetches when the version is unchanged.
-- After pushing, refresh with `claude plugin marketplace update pungitore` then
+- After pushing, refresh with `claude plugin marketplace update pungitore-workspace` then
   `claude plugin update <plugin>`. **A restart is required for the change to apply.**
 - `claude plugin details <plugin>` reports the component inventory and the projected
   token cost. Keep it low: a plugin that costs tokens before it is used has not
@@ -39,6 +41,10 @@ anything here.
   log names the file it read — so the count is not evidence that anything is missing.
 - Test behaviour with `claude plugin eval plugins/<name>`; the suites live in
   `evals/`.
+- **A change to a mod is checked with Herdr's own check before it is committed.**
+  `herdr-app check plugins/pungitore-herdr/mods/<name>` has to pass, and the mod's
+  `RECIPE.md` has to say what the mod now does — the recipe is the contract another
+  agent builds the mod from.
 
 ## Writing a plugin
 

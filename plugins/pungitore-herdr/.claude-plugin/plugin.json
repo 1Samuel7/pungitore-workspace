@@ -1,12 +1,12 @@
 {
   "name": "pungitore-herdr",
-  "version": "0.3.0",
-  "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core and the panel mods.",
+  "version": "0.4.0",
+  "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core, and the panel mods and the Herdr setup they install.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
   },
-  "repository": "https://github.com/1Samuel7/pungitore",
-  "license": "MIT",
+  "repository": "https://github.com/1Samuel7/pungitore-workspace",
+  "license": "Apache-2.0",
   "keywords": [
     "herdr",
     "mcp"
@@ -14,7 +14,7 @@
   "dependencies": [
     {
       "name": "pungitore-core",
-      "marketplace": "pungitore"
+      "marketplace": "pungitore-workspace"
     }
   ]
 }
