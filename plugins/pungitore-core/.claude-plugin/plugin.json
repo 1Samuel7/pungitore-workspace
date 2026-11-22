@@ -1,12 +1,12 @@
 {
   "name": "pungitore-core",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "The guided development lifecycle: orientation commands, the to-do tool, the global rules and the four Hard Rules.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
   },
-  "repository": "https://github.com/1Samuel7/pungitore",
-  "license": "MIT",
+  "repository": "https://github.com/1Samuel7/pungitore-workspace",
+  "license": "Apache-2.0",
   "keywords": [
     "workflow",
     "orientation",

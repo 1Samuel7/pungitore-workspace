@@ -26,10 +26,10 @@ anything here.
 - Verify every manifest change with `claude plugin validate .` and
   `claude plugin validate plugins/<name>/`.
 - **Bump the plugin `version` before pushing a change you want installed.** The
-  install cache is keyed by version — `~/.claude/plugins/cache/pungitore/<plugin>/<version>/`
+  install cache is keyed by version — `~/.claude/plugins/cache/pungitore-workspace/<plugin>/<version>/`
   — so `claude plugin update` reports "already at the latest version" and never
   re-fetches when the version is unchanged.
-- After pushing, refresh with `claude plugin marketplace update pungitore` then
+- After pushing, refresh with `claude plugin marketplace update pungitore-workspace` then
   `claude plugin update <plugin>`. **A restart is required for the change to apply.**
 - `claude plugin details <plugin>` reports the component inventory and the projected
   token cost. Keep it low: a plugin that costs tokens before it is used has not

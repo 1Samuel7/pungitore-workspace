@@ -110,7 +110,7 @@ the content sits at the top of the frame.
   different places on purpose.
 - **"Run the command" runs the Learning Loop's own script.** The panel finds the newest
   installed version of the Learning Loop plugin under
-  `~/.claude/plugins/cache/pungitore/pungitore-learning/<version>/scripts/staging.js` and runs
+  `~/.claude/plugins/cache/pungitore-workspace/pungitore-learning/<version>/scripts/staging.js` and runs
   it with the argument `list`, showing what it prints. If the Learning Loop is not installed
   the panel says so instead of failing silently.
 

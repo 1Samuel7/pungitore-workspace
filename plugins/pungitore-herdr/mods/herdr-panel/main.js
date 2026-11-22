@@ -172,7 +172,7 @@ async function readCandidates() {
 // The Learning Loop's own script, newest version installed. The command that
 // lists the candidates is that script, run with "list".
 async function stagingScript() {
-  const root = `${home()}/.claude/plugins/cache/pungitore/pungitore-learning`;
+  const root = `${home()}/.claude/plugins/cache/pungitore-workspace/pungitore-learning`;
   try {
     const versions = (await fs.readdir(root)).sort().reverse();
     for (const version of versions) {

@@ -134,7 +134,7 @@ prose, and each is toggled independently:
 | Never commit to `main` | `PreToolUse` on `Bash`, judging the command |
 | `TODO.md` changes only through the to-do tool | `PreToolUse` on `Write`/`Edit` of `TODO.md`, and on `Bash` |
 
-Toggle with `claude plugin configure pungitore-core@pungitore`; inspect with
+Toggle with `claude plugin configure pungitore-core@pungitore-workspace`; inspect with
 `/pungitore-core:hard-rules`. A rule that blocks legitimate work is worse than no rule.
 
 The commit rule reads the command rather than matching a word in it: it knows the
@@ -383,7 +383,7 @@ using the `gh` credential helper already configured globally.
 ### The install loop
 
 The install cache is **keyed by version**:
-`~/.claude/plugins/cache/pungitore/<plugin>/<version>/`. `claude plugin update`
+`~/.claude/plugins/cache/pungitore-workspace/<plugin>/<version>/`. `claude plugin update`
 compares versions and reports "already at the latest version" when the version is
 unchanged, so a commit that changes files without bumping the version never reaches
 the installed copy.

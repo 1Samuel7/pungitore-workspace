@@ -10,7 +10,7 @@ independently through the plugin's own configuration.
 Run:
 
 ```bash
-claude plugin configure pungitore-core@pungitore --json
+claude plugin configure pungitore-core@pungitore-workspace --json
 ```
 
 The plugin id is `name@marketplace`; the bare name is rejected.
@@ -27,13 +27,13 @@ Report one line per rule — the rule, whether it is on, and what it does:
 Then give the two ways to change one, and say that both need a restart to apply:
 
 ```bash
-claude plugin configure pungitore-core@pungitore
+claude plugin configure pungitore-core@pungitore-workspace
 ```
 
 is interactive. For a single option, without a prompt:
 
 ```bash
-echo '{"noSecretFiles":"false"}' | claude plugin configure pungitore-core@pungitore --values-stdin
+echo '{"noSecretFiles":"false"}' | claude plugin configure pungitore-core@pungitore-workspace --values-stdin
 ```
 
 The key is the option name and the value is the string `"true"` or `"false"`.

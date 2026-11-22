@@ -42,7 +42,7 @@ cleanup_staging() {
 }
 trap 'cleanup_staging; rm -rf "$WORK"' EXIT
 
-PLUGIN_ID="pungitore-core@pungitore"
+PLUGIN_ID="pungitore-core@pungitore-workspace"
 MODEL="${PUNGITORE_E2E_MODEL:-minimax-M3.1-Flash}"
 
 # The launcher's own effort override is removed so the run is not skewed, and

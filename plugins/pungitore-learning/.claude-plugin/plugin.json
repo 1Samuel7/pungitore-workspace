@@ -1,12 +1,12 @@
 {
   "name": "pungitore-learning",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "The Learning Loop: capture at the end of a session, staging in between, promotion into the skills and rules future sessions read.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
   },
-  "repository": "https://github.com/1Samuel7/pungitore",
-  "license": "MIT",
+  "repository": "https://github.com/1Samuel7/pungitore-workspace",
+  "license": "Apache-2.0",
   "keywords": [
     "learning",
     "memory",
