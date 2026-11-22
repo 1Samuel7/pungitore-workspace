@@ -19,14 +19,32 @@ admits no exception is a hook and not a sentence:
    a one-line fix.
 2. **A change that should reach the installed plugin rides a version bump.**
    The install cache is keyed by version
-   (`~/.claude/plugins/cache/pungitore/<plugin>/<version>/`), so a change
-   pushed without a version bump is never fetched: `claude plugin update`
+   (`~/.claude/plugins/cache/pungitore-workspace/<plugin>/<version>/`), so a
+   change pushed without a version bump is never fetched: `claude plugin update`
    reports "already at the latest version" and stops. The bump goes on the
    branch, and lands with the merge.
 
 The secrets rule has teeth too: `guard-no-secrets.sh` refuses to write or edit
 a secret file. A secret that ever reaches a commit is erased from the history
 at once, without asking.
+
+## The two halves
+
+This repository holds the two halves of the same project: the Claude Code
+plugin marketplace, and the Herdr setup (the mods, the layout, the themes, the
+keys and the settings). They are versioned together, so a rule that was true
+of one of them is true of both:
+
+- **The `pungitore-` mods are not copied.** Their source of truth is
+  `plugins/pungitore-herdr/mods/` in this repository, and there is nowhere
+  else for it to live. A change to one of them is made here, once.
+- **A change to a mod has to be checked before it is committed.**
+  `herdr-app check plugins/pungitore-herdr/mods/<name>` has to pass, and the
+  recipe of the mod has to describe what the mod now does. The recipe is the
+  contract: another agent builds the mod from it.
+- **The Herdr setup and the plugins are installed from the same files.** The
+  root `install.sh` and the plugin's own installer read the same `mods/` and
+  `workspace/` directories, so the two paths cannot drift apart.
 
 ## The doors, here
 
