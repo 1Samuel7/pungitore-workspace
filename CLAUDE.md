@@ -1,7 +1,9 @@
-# CLAUDE.md — pungitore
+# CLAUDE.md — pungitore-workspace
 
-This repository is a Claude Code plugin marketplace. It publishes three plugins:
-`pungitore-core`, `pungitore-herdr` and `pungitore-learning`.
+This repository is a Claude Code plugin marketplace and the Herdr setup it
+installs. It publishes three plugins — `pungitore-core`, `pungitore-herdr` and
+`pungitore-learning` — and the setup lives inside `pungitore-herdr`, under
+`mods/` and `workspace/`.
 
 Read `README.md` for the design and `GLOSSARY.md` for the vocabulary before changing
 anything here.
@@ -39,6 +41,10 @@ anything here.
   log names the file it read — so the count is not evidence that anything is missing.
 - Test behaviour with `claude plugin eval plugins/<name>`; the suites live in
   `evals/`.
+- **A change to a mod is checked with Herdr's own check before it is committed.**
+  `herdr-app check plugins/pungitore-herdr/mods/<name>` has to pass, and the mod's
+  `RECIPE.md` has to say what the mod now does — the recipe is the contract another
+  agent builds the mod from.
 
 ## Writing a plugin
 

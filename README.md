@@ -1,8 +1,12 @@
-# pungitore
+# pungitore-workspace
 
-A personal Claude Code plugin marketplace. It installs a guided development workflow —
-skills, rules, hooks and an automatic learning loop — across every Claude Code
-environment, with Herdr as the visible surface for to-dos, plans and agent status.
+A personal Claude Code plugin marketplace, and the Herdr setup it installs. It installs a
+guided development workflow — skills, rules, hooks and an automatic learning loop —
+across every Claude Code environment, with Herdr as the visible surface for to-dos,
+plans and agent status.
+
+Both halves live in one repository, so the whole project installs from one place:
+the plugins with `claude plugin marketplace add`, the setup with `./install.sh`.
 
 Designed on 2026-11-16 by grilling through *Mejores Prácticas en Claude Code*
 (November 2026). Every decision below traces to an ADR.
@@ -16,7 +20,7 @@ One private GitHub repository is one marketplace. It publishes three plugins:
 | Plugin | Job |
 |---|---|
 | `pungitore-core` | The guided development lifecycle: orientation, workflow state, global rules, the Hard Rules |
-| `pungitore-herdr` | The bridge to Herdr: an MCP server and the panel mods |
+| `pungitore-herdr` | The bridge to Herdr: an MCP server, the panel mods, and the Herdr setup it installs |
 | `pungitore-learning` | The Learning Loop: capture, staging, promotion |
 
 They are one **Plugin Set** because they are installed together at user scope, but
@@ -26,12 +30,17 @@ switchable off without losing the rest.
 Matt Pocock's skills are a **dependency**, not a fork: `pungitore-core` declares
 `mattpocock-skills@claude-plugins-official` and adds an orientation layer on top.
 
+The **Herdr Setup** — the mods, the layout, the themes, the key bindings and the
+settings — ships inside the `pungitore-herdr` plugin, in `plugins/pungitore-herdr/`.
+It used to live in a repository of its own, with the two `pungitore-` mods copied
+into it by hand; the copy had a single source of truth to be (ADR-0029).
+
 ## Where it lives
 
 ```
-PungitorePlugin/                      # this repository — the marketplace
+pungitore-workspace/                  # this repository — the marketplace and the setup
 ├── .claude-plugin/
-│   └── marketplace.json              # name: pungitore
+│   └── marketplace.json              # name: pungitore-workspace
 │                                     # allowCrossMarketplaceDependenciesOn: [claude-plugins-official]
 ├── plugins/
 │   ├── pungitore-core/
@@ -41,14 +50,14 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── agents/                   # reviewer
 │   │   ├── hooks/hooks.json          # the four Hard Rules
 │   │   ├── scripts/                  # one script per rule, plus the tools
-│   │       ├── guard-*.sh            # the four Hard Rules
-│   │       ├── _shell.py             # the reading of a command line
-│   │       ├── _git_commits.py       # the reading of a commit command
-│   │       ├── _todo_writes.py       # the reading of a write to TODO.md
-│   │       ├── todo.sh               # the to-do tool
-│   │       ├── verify.sh             # the Verify Command
-│   │       ├── workflow-state.sh     # the facts behind the Workflow State
-│   │       └── test-guards.sh        # 60 cases against the rules
+│   │   │   ├── guard-*.sh            # the four Hard Rules
+│   │   │   ├── _shell.py             # the reading of a command line
+│   │   │   ├── _git_commits.py       # the reading of a commit command
+│   │   │   ├── _todo_writes.py       # the reading of a write to TODO.md
+│   │   │   ├── todo.sh               # the to-do tool
+│   │   │   ├── verify.sh             # the Verify Command
+│   │   │   ├── workflow-state.sh     # the facts behind the Workflow State
+│   │   │   └── test-guards.sh        # 60 cases against the rules
 │   │   └── evals/                    # claude plugin eval — the plugin measured
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
@@ -56,30 +65,48 @@ PungitorePlugin/                      # this repository — the marketplace
 │   │   ├── server/
 │   │   │   ├── index.js              # the MCP server — zero dependencies
 │   │   │   ├── herdr.js              # the JSON-RPC client for `hc connect`
-│   │   ├── commands/                 # status.md, start.md, install-mod.md
-│   │   ├── mods/                     # the Herdr mods (deployed to ~/.config/herdr-app/mods/)
+│   │   ├── commands/                 # status.md, start.md, install-setup.md
+│   │   ├── mods/                     # the ten Herdr mods (deployed to ~/.config/herdr-app/mods/)
+│   │   │   ├── herdr-dock/           # the sidebar dock: theme, plan usage, notes
+│   │   │   ├── herdr-look/           # the per-space icon and colour dialog
+│   │   │   ├── herdr-panel/          # the theme and plan-usage popup
+│   │   │   ├── herdr-pane/           # a copy of Herdr's pane mod
+│   │   │   ├── herdr-tabs/           # a copy of Herdr's tabs mod
+│   │   │   ├── herdr-spaces/         # a copy of Herdr's spaces mod
+│   │   │   ├── herdr-menu/           # a copy of Herdr's menu mod
+│   │   │   ├── herdr-agents/         # a copy of Herdr's agents mod
 │   │   │   ├── pungitore-panel/      # the panel on the right
-│   │   │   │   └── jsconfig.json     # how the editor resolves Herdr's modules
 │   │   │   └── pungitore-confirm/    # the dialog a to-do opens before it is sent
-│   │   ├── scripts/                  # install-mod.sh, test-mod.mjs
+│   │   ├── workspace/                # the rest of the setup
+│   │   │   ├── layouts/herdr.json    # the personal layout
+│   │   │   ├── themes/               # tron-blue.json, tron-orange.json
+│   │   │   ├── keys.json             # the key bindings
+│   │   │   └── settings.json         # the personal settings
+│   │   └── scripts/                  # install-setup.sh, test-mod.mjs
 │   └── pungitore-learning/
 │       ├── .claude-plugin/plugin.json
 │       ├── commands/                 # status.md, curate.md
 │       ├── skills/promote/SKILL.md   # the judge
 │       ├── hooks/hooks.json          # SessionEnd and Stop capture, SessionStart curate
 │       ├── scripts/
-│           ├── capture.js            # the deterministic capture
-│           ├── staging.js            # list, rules, promote, dismiss
-│           ├── curate.js             # the Curator — list, run, restore
-│           └── test-learning.sh      # 79 cases against the loop
+│       │   ├── capture.js            # the deterministic capture
+│       │   ├── staging.js            # list, rules, promote, dismiss
+│       │   ├── curate.js             # the Curator — list, run, restore
+│       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 25 decision records
-│   └── deferred-tools.md             # what we chose not to install, and why
+│   ├── adr/                          # 30 decision records
+│   ├── deferred-tools.md             # what we chose not to install, and why
+│   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
+├── install.sh                        # the setup, without the plugins
+├── LICENSE                           # Apache-2.0, for the whole repository
+├── NOTICE                            # what is original and what is derived
+├── GIT-WORKFLOW.md                   # the git rules, as they apply here
 ├── CLAUDE.md                         # how to work in this repository
 ├── GLOSSARY.md
+├── TODO.md
 └── README.md
 ```
 
@@ -88,10 +115,38 @@ the dependency on Matt Pocock's skills exist and install. `pungitore-core` carri
 four Orientation Commands, the to-do tool, the Verify Command, the global-rules
 installer and the four Hard Rules as working hooks — all four proven against a live
 session, not just against a test. `pungitore-herdr` carries the MCP server, the live
-server and the panel mods, all three running against the real Herdr. `pungitore-learning`
-carries the capture hook, the Staging Area and the promotion skill, with the capture
-run against real transcripts rather than only against a fixture, and the loop closing
-on its own at the next Orientation Command.
+server, the panel mods and the whole setup, all of it running against the real Herdr.
+`pungitore-learning` carries the capture hook, the Staging Area and the promotion skill,
+with the capture run against real transcripts rather than only against a fixture, and
+the loop closing on its own at the next Orientation Command.
+
+## Installing it
+
+Two things are installed, and both come from this one repository.
+
+**The plugins.** The marketplace is private, so it needs the GitHub credential:
+
+```bash
+claude plugin marketplace add 1Samuel7/pungitore-workspace
+claude plugin install pungitore-core@pungitore-workspace
+claude plugin install pungitore-herdr@pungitore-workspace
+claude plugin install pungitore-learning@pungitore-workspace
+```
+
+**The setup.** It installs the mods, the layout, the themes, the key bindings and the
+settings into Herdr's app home (`~/.config/herdr-app`, or wherever `HERDR_APP_HOME`
+points). What was there before is kept in a timestamped folder:
+
+```bash
+git clone https://github.com/1Samuel7/pungitore-workspace.git
+cd pungitore-workspace
+./install.sh
+```
+
+The same thing happens from inside Claude Code, with
+`/pungitore-herdr:install-setup`, and it reads the same files — the two paths cannot
+drift apart. `herdr-app check` is the authority on whether a mod loads, and the
+installer runs it on every mod it writes.
 
 ## The Orientation Commands
 
@@ -279,8 +334,13 @@ terminal in it: a space's own folder is where its *next* terminal starts, which 
 stale as soon as a terminal moves, and a mirror that reads it shows a repository
 nobody is in (ADR-0023). A switch of space is read at once rather than on the poll,
 and the block wears the colour that space wears in the sidebar (ADR-0024). The mods
-are deployed to `~/.config/herdr-app/mods/` by `scripts/install-mod.sh` (`--remove`
+are deployed to `~/.config/herdr-app/mods/` by `scripts/install-setup.sh` (`--remove`
 takes them away again) and validated with `herdr-app check`.
+
+**The rest of the setup** — the layout, the themes, the key bindings and the settings
+— ships in the same plugin, under `workspace/`, and the same installer writes it.
+`docs/herdr-setup.md` describes the whole of it: what each of the ten mods does, what
+the layout is for, and what the setup needs besides Herdr.
 
 Two things about the mod are worth writing down, because both cost an hour:
 
@@ -389,7 +449,7 @@ unchanged, so a commit that changes files without bumping the version never reac
 the installed copy.
 
 The loop is therefore: bump the version → push → `claude plugin marketplace update
-pungitore` → `claude plugin update <plugin>` → **restart Claude Code**, which the
+pungitore-workspace` → `claude plugin update <plugin>` → **restart Claude Code**, which the
 updater states explicitly. Everything in this repository is written against that
 sequence.
 
@@ -408,12 +468,17 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — twenty-two decision records
+- [docs/adr/](./docs/adr/) — thirty decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
+- [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys
 
 ## Source
 
 Designed from *Mejores Prácticas en Claude Code* (EPUB, November 2026), in this
 repository. Claims carried over from that document are attributed there rather than
 independently verified; claims about this machine were checked on 2026-11-16.
+
+The Herdr setup joined this repository on 2026-11-22, from the repository that held
+it before. Both histories came with it, so every commit either half ever made is
+still in this one (ADR-0029).
