@@ -50,6 +50,14 @@ and 10px between the rows:
   new session: `tab.new` in that space, in that folder, running `claude`, with
   the text as the agent's task. A notification then names the repository and
   repeats the message. The dialog closes either way.
+- **The session it starts is sandboxed.** Before the session starts, the dialog
+  asks the script beside it for the flags the session runs with, and starts
+  `claude` with them: `--worktree` gives the session a checkout of its own, on
+  a branch of its own, and a settings layer turns on the sandbox that keeps the
+  session's commands inside that checkout. The checkout is named after the
+  to-do. A folder that is not a git repository has no checkout to be isolated
+  in, and the session then runs `claude` as it is. The dialog shows the same
+  to-do it has always shown; the sandbox is in the command line, not on screen.
 - **Esc and Cancel send nothing.** Esc is handled by the dialog itself; the
   button closes the overlay. Nothing is started, and the to-do is still open in
   the panel.
@@ -64,6 +72,13 @@ and 10px between the rows:
 - **The `herdr` functions it calls:** `props()` for what it was opened with,
   `run("tab.new", …)` to start the session, `notify()` to report it,
   `closeOverlay(props().overlay)` to close, and `theme()` for the colours.
+  `readTextFile()` and `exec()` read the sandbox script and run it; `appHome()`
+  says where the script is installed.
+- **The sandbox script beside it.** `mods/pungitore-confirm/sandbox.sh` composes
+  the flags, and `mods/pungitore-confirm/sandbox.json` is the settings layer
+  they carry. The script is run by its text, not as a file, so a space on
+  another machine — which has no copy of this folder — is sandboxed the same
+  way. The bridge's `herdr_start` asks the same script for the same flags.
 - **The `gpui-base` controls it uses:** `InputState` (the text the box holds)
   and `Input` (the box drawn around it).
 - **Who opens it:** the Pungitore panel, with `openOverlay({ mod:
@@ -78,6 +93,11 @@ and 10px between the rows:
 - **Sending is not undoable.** The session is a tab like any other; the to-do
   is not ticked off in `TODO.md` and the message that went out is not kept
   anywhere but the session's own history.
+- **The session's own working copy is a checkout.** The session works in
+  `.claude/worktrees/<name>` inside the repository, on a branch of its own. What
+  it commits lands on that branch, not on the one the person is looking at.
+  The `hc` command-line tool does not run inside the sandbox — Herdr's own
+  runtime is read-only there — but the session still reaches Herdr over MCP.
 - **The dialog is a mod of its own**, so it has to be installed next to the
   panel. Without it, the panel's to-do rows open nothing.
 - **`herdr-app check` mounts the dialog.** The check loads the mod for real,
@@ -93,6 +113,9 @@ and 10px between the rows:
   that space, running `claude` in that repository's folder, with the edited
   text as its first message, and a notification names the repository and
   repeats the message.
+- The session that opens runs in a checkout of its own, on a branch of its own,
+  with the sandbox on — and a session started in a folder that is not a git
+  repository runs `claude` as it is.
 - Pressing Esc (or clicking Cancel) closes the dialog and starts nothing.
 - Sending an empty message closes the dialog and starts nothing.
 - A to-do opened from the quick list shows one extra line under the hint:

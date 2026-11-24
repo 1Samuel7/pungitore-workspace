@@ -107,7 +107,20 @@ skills and our own.
 **Adopt when:** it provides one specific hook we lack and would otherwise write
 ourselves.
 
-### playwright-cli + skill — *defer*
+### Container isolation for agent sessions (podman, docker) — *defer*
+
+Running an agent session inside a container instead of inside a checkout: the
+whole filesystem, not only the working directory, is out of reach.
+
+**Why not now:** a checkout is what a git project needs — the work is the
+repository, and a container adds a second thing to get wrong (images, mounts,
+the container's own network) for a guarantee the checkout already gives on the
+part that matters. The cost is real: a session in a container cannot reach the
+host's Herdr runtime or the user's tools without them being mounted in.
+**Adopt when:** a session needs to be isolated from the machine, not only from
+the repository — running untrusted code, or a project whose dependencies have to
+be kept out of the user's home.
+
 
 Browser control from the shell, dumping YAML snapshots to `.playwright-cli/` so
 Claude reads only the section it needs.

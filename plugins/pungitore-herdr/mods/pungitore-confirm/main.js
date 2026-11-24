@@ -4,10 +4,13 @@
 // comes in already written in the box, so it can be changed before it goes
 // out; the hint says what the session is going to do with it. Enter sends it,
 // Esc cancels.
+//
+// The session it starts is sandboxed: it gets a checkout of its own, on a
+// branch of its own, and its commands cannot write outside that checkout.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { run, props, closeOverlay, theme, notify } from "herdr";
+import { run, props, closeOverlay, theme, notify, exec, readTextFile, appHome, spaces } from "herdr";
 
 export default class Confirm extends View {
   init(_props, cx) {
@@ -27,15 +30,48 @@ export default class Confirm extends View {
     this.handle = cx.focus_handle();
   }
 
+  // The command line the session runs with.
+  //
+  // The sandbox is Claude Code's own: `--worktree` gives the session a
+  // checkout of its own, on a branch of its own, and the settings layer turns
+  // on the sandbox that keeps the session's commands inside that checkout.
+  // The flags are composed by the script beside this file — the same one the
+  // bridge uses — so the two paths cannot drift apart.
+  //
+  // A folder that is not a git repository has no checkout to be isolated in:
+  // the session then runs `claude` as it is.
+  async sandboxedArgv(text) {
+    const program = "claude";
+    try {
+      const script = await readTextFile(`${appHome()}/mods/pungitore-confirm/sandbox.sh`);
+      const settings = await readTextFile(`${appHome()}/mods/pungitore-confirm/sandbox.json`);
+      if (!script || !settings) return [program];
+      const on = spaces().find((s) => s.id === this.space)?.machine ?? null;
+      // The script runs by its text, so a space on another machine — which has
+      // no copy of this folder — is sandboxed the same way.
+      const result = await exec(
+        "bash",
+        ["-c", script, "pungitore-confirm", this.folder, text, JSON.stringify(JSON.parse(settings))],
+        { cwd: this.folder, on }
+      );
+      if (result.code !== 0) return [program];
+      const flags = String(result.stdout ?? "").split("\n").filter((line) => line.length > 0);
+      return flags.length ? [program, ...flags] : [program];
+    } catch {
+      return [program];
+    }
+  }
+
   // The message goes out as the first message of a new Claude session in the
   // space the to-do came from.
-  send() {
+  async send() {
     const text = this.input.value().trim();
     if (!text || !this.space) {
       closeOverlay(props()?.overlay);
       return;
     }
-    run("tab.new", { space: this.space, folder: this.folder, argv: ["claude"], task: text });
+    const argv = await this.sandboxedArgv(text);
+    run("tab.new", { space: this.space, folder: this.folder, argv, task: text });
     notify({ title: this.name, body: text, level: "info" });
     closeOverlay(props()?.overlay);
   }

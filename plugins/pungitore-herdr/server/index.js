@@ -9,7 +9,10 @@
 // with a sentence saying so, and the server stays up. The plugin is installed
 // at user scope, so it loads on machines where Herdr does not exist.
 
+const path = require("node:path");
+
 const { Herdr, HerdrUnavailable } = require("./herdr");
+const { flags: sandboxFlags } = require("./sandbox");
 
 const SERVER_NAME = "pungitore-herdr";
 const SERVER_VERSION = "0.2.0";
@@ -108,7 +111,9 @@ const TOOLS = [
     name: "herdr_start",
     description:
       "Start a new agent session in a project folder and make a task its first message. " +
-      "This is how a to-do becomes a running session.",
+      "This is how a to-do becomes a running session. " +
+      "The session is sandboxed by default: it gets a checkout of its own, on a branch of its own, " +
+      "and its commands cannot write outside that checkout.",
     inputSchema: {
       type: "object",
       properties: {
@@ -119,12 +124,20 @@ const TOOLS = [
           items: { type: "string" },
           description: "The program to run. Defaults to claude.",
         },
+        sandbox: {
+          type: "string",
+          enum: ["worktree", "none"],
+          description:
+            "How the session is isolated. 'worktree' (the default) gives it a checkout of its own, " +
+            "on a branch of its own. 'none' runs it in the folder as it is.",
+        },
       },
       required: ["folder", "task"],
     },
     handler: async (args) => {
       const command = Array.isArray(args.command) && args.command.length ? args.command : ["claude"];
-      const run = await herdr.call("terminal.run", { argv: command, cwd: args.folder });
+      const argv = await compose(command, args.folder, args.task, args.sandbox);
+      const run = await herdr.call("terminal.run", { argv, cwd: args.folder });
       const address = run.address;
       if (!address) return { started: false, reason: "Herdr did not report an address for the new session." };
 
@@ -137,6 +150,7 @@ const TOOLS = [
         started: sent.started ?? null,
         status: sent.status ?? null,
         turn: sent.turn ?? null,
+        sandbox: argv.length > command.length ? "worktree" : "none",
       };
     },
   },
@@ -179,6 +193,24 @@ const TOOLS = [
     },
   },
 ];
+
+// The command line a session starts with.
+//
+// The sandbox is Claude Code's own: `--worktree` gives the session a checkout
+// of its own, on a branch of its own, and the settings layer turns on the
+// sandbox that keeps the session's commands inside that checkout. The flags
+// are composed by the script the panel's dialog also uses, so the two paths
+// cannot drift apart.
+//
+// A session in a folder that is not a git repository has no checkout to be
+// isolated in, and runs the program as it is.
+async function compose(command, folder, task, sandbox) {
+  if (sandbox === "none") return command;
+  if (path.basename(command[0]) !== "claude") return command;
+  const flags = await sandboxFlags(folder, task);
+  if (!flags) return command;
+  return [command[0], ...command.slice(1), ...flags];
+}
 
 function summarise(terminal) {
   const foreground = terminal.foreground || {};

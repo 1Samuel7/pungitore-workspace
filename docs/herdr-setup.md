@@ -30,7 +30,7 @@ when you build it, and how you know it works.
 | [`herdr-look`](../plugins/pungitore-herdr/mods/herdr-look) | The dialog that gives a space its icon and its colour | [recipe](../plugins/pungitore-herdr/mods/herdr-look/RECIPE.md) |
 | [`herdr-panel`](../plugins/pungitore-herdr/mods/herdr-panel) | The popup that picks the theme, the one that shows the plan's usage, and the one that lists the lessons waiting for a decision | [recipe](../plugins/pungitore-herdr/mods/herdr-panel/RECIPE.md) |
 | [`pungitore-panel`](../plugins/pungitore-herdr/mods/pungitore-panel) | The to-do panel: the shown space's repository to-dos, mirrored from its `TODO.md`, and the quick to-dos typed by hand | [recipe](../plugins/pungitore-herdr/mods/pungitore-panel/RECIPE.md) |
-| [`pungitore-confirm`](../plugins/pungitore-herdr/mods/pungitore-confirm) | The dialog a to-do opens: the message can be changed before it goes out | [recipe](../plugins/pungitore-herdr/mods/pungitore-confirm/RECIPE.md) |
+| [`pungitore-confirm`](../plugins/pungitore-herdr/mods/pungitore-confirm) | The dialog a to-do opens: the message can be changed before it goes out, and the session it starts is sandboxed | [recipe](../plugins/pungitore-herdr/mods/pungitore-confirm/RECIPE.md) |
 
 Five of them — `herdr-agents`, `herdr-menu`, `herdr-pane`, `herdr-spaces` and
 `herdr-tabs` — are modified copies of mods Herdr ships, and each says so in
