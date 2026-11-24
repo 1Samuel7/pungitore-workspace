@@ -177,12 +177,9 @@ async function stagingScript() {
     const versions = (await fs.readdir(root)).sort().reverse();
     for (const version of versions) {
       const path = `${root}/${version}/scripts/staging.js`;
-      try {
-        await fs.access(path);
-        return path;
-      } catch {
-        // Not this version: the next one.
-      }
+      // `fs.exists`, not `fs.access`: Herdr's `fs` has no `access`, and
+      // calling it throws, which would be read as "not installed".
+      if (await fs.exists(path)) return path;
     }
   } catch {
     // The Learning Loop is not installed here.

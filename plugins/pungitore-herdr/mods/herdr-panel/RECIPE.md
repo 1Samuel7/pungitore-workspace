@@ -113,6 +113,13 @@ the content sits at the top of the frame.
   `~/.claude/plugins/cache/pungitore-workspace/pungitore-learning/<version>/scripts/staging.js` and runs
   it with the argument `list`, showing what it prints. If the Learning Loop is not installed
   the panel says so instead of failing silently.
+- **The files are read through Herdr's `fs`, not Node's.** A mod gets a shim with exactly
+  `readFile`, `writeFile`, `readdir`, `exists`, `unlink`, `rmdir` and `mkdir` — no `access`,
+  no `stat`. A call the shim does not have throws, and a throw here is read as "the
+  Learning Loop is not installed", which is how the panel said that on a machine where it
+  was installed. The check is `fs.exists(path)`, and the suite in
+  `plugins/pungitore-herdr/scripts/test-mod.mjs` runs the mods against a mock with the same
+  surface, so a call Herdr would refuse fails there first.
 
 **Built from:**
 
