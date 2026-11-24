@@ -158,6 +158,7 @@ const mockHerdr = {
   theme: () => theme,
   checking: () => false,
   home: () => "/home/u",
+  appHome: () => "/home/u/.config/herdr-app",
   readTextFile: async (path) => {
     calls.read.push(path);
     if (path === "/repo/TODO.md") {
@@ -165,6 +166,14 @@ const mockHerdr = {
     }
     if (path === "/other/TODO.md") {
       return "# To-do\n\n- [ ] Third to-do\n";
+    }
+    // The sandbox script and the settings layer it travels with. They are
+    // installed next to the dialog, and the dialog reads them by their text.
+    if (path === "/home/u/.config/herdr-app/mods/pungitore-confirm/sandbox.sh") {
+      return "#!/usr/bin/env bash\n# the script\n";
+    }
+    if (path === "/home/u/.config/herdr-app/mods/pungitore-confirm/sandbox.json") {
+      return '{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true}}';
     }
     return null;
   },
@@ -185,6 +194,15 @@ const mockHerdr = {
       return {
         code: 0,
         stdout: "# Candidate lessons\n  session-1#C1  [pending]  A lesson worth keeping.\n",
+        stderr: "",
+      };
+    }
+    if (command === "bash") {
+      // The sandbox script, run by its text: the flags it prints are the
+      // ones the session runs with.
+      return {
+        code: 0,
+        stdout: "--worktree\nfirst-to-do\n--settings\n{\"sandbox\":{\"enabled\":true}}\n",
         stderr: "",
       };
     }
@@ -540,7 +558,10 @@ try {
   check("renders without throwing", !dialogError, dialogError ? String(dialogError.message) : "");
   check("names the repository", TEXT.some((s) => s === "repo"));
 
-  dialog.send();
+  // The session's command line is composed before the session starts, so
+  // sending is a wait, not a call.
+  await dialog.send();
+  await new Promise((resolve) => setTimeout(resolve, 20));
   check(
     "sending starts the session with the to-do",
     calls.run.some((c) => c.name === "tab.new" && c.args.task === "First to-do"),
@@ -550,6 +571,24 @@ try {
     "the session goes to the repository's folder",
     calls.run.some((c) => c.args.folder === "/repo" && c.args.space === "s1"),
     JSON.stringify(calls.run),
+  );
+
+  // The session is sandboxed: a checkout of its own, and the sandbox on.
+  const started = calls.run.find((c) => c.name === "tab.new");
+  const argv = (started && started.args.argv) || [];
+  console.log("the session's sandbox");
+  check("the session runs in a checkout of its own", argv.includes("--worktree"), JSON.stringify(argv));
+  check("the checkout is named after the work", argv.includes("first-to-do"), JSON.stringify(argv));
+  check("the sandbox travels with the session", argv.includes("--settings"), JSON.stringify(argv));
+  check(
+    "the script was asked with the folder and the to-do",
+    calls.exec.some(
+      (c) =>
+        c.command === "bash" &&
+        (c.args || []).includes("/repo") &&
+        (c.args || []).includes("First to-do"),
+    ),
+    JSON.stringify(calls.exec.map((c) => c.args)),
   );
   check("sending notifies", calls.notify.length === 1, JSON.stringify(calls.notify));
   check("sending closes the dialog", calls.closed.includes("ov1"), JSON.stringify(calls.closed));

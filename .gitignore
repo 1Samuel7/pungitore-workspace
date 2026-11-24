@@ -11,6 +11,9 @@ report.html
 .claude/settings.local.json
 .playwright-cli/
 
+# The checkouts Claude Code makes for a sandboxed session.
+.claude/worktrees/
+
 # Herdr's generated type declarations — rewritten by gpui-shell on every run,
 # and a committed copy could only ever be the stale one.
 gpui-kit.d.ts
