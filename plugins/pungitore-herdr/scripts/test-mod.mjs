@@ -13,7 +13,7 @@
 //
 // Run it: node plugins/pungitore-herdr/scripts/test-mod.mjs
 
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -145,6 +145,10 @@ const mockHerdr = {
   panes: () => panes,
   focused: () => focus,
   props: () => overlayProps,
+  themes: () => [
+    { name: "atom-one-dark", colors: { background: "#111", foreground: "#eee" } },
+    { name: "tron-blue", colors: { background: "#000", foreground: "#fff" } },
+  ],
   shared: (key) => store[key],
   setShared: (key, value) => {
     calls.writes.push({ key, value });
@@ -173,6 +177,14 @@ const mockHerdr = {
         stdout:
           "<!-- pungitore-learning: pending 2 -->\n" +
           "<!-- pungitore-learning: pending 1 -->\n",
+        stderr: "",
+      };
+    }
+    if (command === "node") {
+      // The Learning Loop's own script, run with "list".
+      return {
+        code: 0,
+        stdout: "# Candidate lessons\n  session-1#C1  [pending]  A lesson worth keeping.\n",
         stderr: "",
       };
     }
@@ -220,11 +232,127 @@ const mockBase = {
   },
 };
 
+// --- the mock file system -------------------------------------------------
+
+// Herdr's mods do not get Node's `fs`. They get a shim with exactly these
+// functions — readFile, writeFile, readdir, exists, unlink, rmdir, mkdir —
+// and nothing else. A mod that reaches for `access` or `stat` gets "is not a
+// function", which inside Herdr is a crash with no stack trace on screen.
+//
+// The mock below is that shim, over a small tree standing in for the user's
+// home: the Learning Loop installed in the plugin cache, and a staging file
+// with a candidate lesson in it. Node's own `fs` would have accepted the
+// call that Herdr rejects, so the mods are checked against the shim.
+function vdir(entries = {}) {
+  return { isDir: true, entries };
+}
+function file(content) {
+  return { isDir: false, content };
+}
+
+const HOME = "/home/u";
+
+const virtualFs = vdir({
+  home: vdir({
+    u: vdir({
+      ".claude": vdir({
+        plugins: vdir({
+          cache: vdir({
+            "pungitore-workspace": vdir({
+              "pungitore-learning": vdir({
+                "0.5.1": vdir({
+                  scripts: vdir({ "staging.js": file("// the Learning Loop's own script") }),
+                }),
+              }),
+            }),
+          }),
+          data: vdir({
+            "pungitore-learning-pungitore-workspace": vdir({
+              staging: vdir({
+                "session-1.md": file(
+                  "### C1 — 2026-11-22T23:28:37.060Z — pending\n- cwd: /repo\n\nA lesson worth keeping.\n",
+                ),
+              }),
+            }),
+          }),
+        }),
+      }),
+    }),
+  }),
+});
+
+function parts(path) {
+  return String(path).split("/").filter(Boolean);
+}
+
+function lookup(path) {
+  let node = virtualFs;
+  for (const part of parts(path)) {
+    if (!node.isDir) return null;
+    node = node.entries[part];
+    if (!node) return null;
+  }
+  return node;
+}
+
+function enoent(path, syscall) {
+  const err = new Error(`ENOENT: no such file or directory, ${syscall} '${path}'`);
+  err.code = "ENOENT";
+  return err;
+}
+
+const mockFs = {
+  readFile: async (path, encoding) => {
+    const node = lookup(path);
+    if (!node || node.isDir) throw enoent(path, "open");
+    return encoding ? node.content : Buffer.from(node.content);
+  },
+  writeFile: async (path, contents) => {
+    const names = parts(path);
+    let node = virtualFs;
+    for (const part of names.slice(0, -1)) {
+      if (!node.entries[part]) node.entries[part] = vdir();
+      node = node.entries[part];
+    }
+    node.entries[names[names.length - 1]] = file(String(contents));
+  },
+  readdir: async (path, options) => {
+    const node = lookup(path);
+    if (!node || !node.isDir) throw enoent(path, "scandir");
+    const names = Object.keys(node.entries);
+    if (options && options.withFileTypes) {
+      return names.map((name) => ({ name, isDirectory: () => node.entries[name].isDir }));
+    }
+    return names;
+  },
+  exists: async (path) => lookup(path) !== null,
+  unlink: async (path) => {
+    const names = parts(path);
+    const parent = lookup(`/${names.slice(0, -1).join("/")}`);
+    if (!parent || !parent.isDir) throw enoent(path, "unlink");
+    delete parent.entries[names[names.length - 1]];
+  },
+  rmdir: async (path) => {
+    const names = parts(path);
+    const parent = lookup(`/${names.slice(0, -1).join("/")}`);
+    if (!parent || !parent.isDir) throw enoent(path, "rmdir");
+    delete parent.entries[names[names.length - 1]];
+  },
+  mkdir: async (path, options) => {
+    const names = parts(path);
+    let node = virtualFs;
+    for (const part of names) {
+      if (!node.entries[part]) node.entries[part] = vdir();
+      node = node.entries[part];
+    }
+  },
+};
+
 // --- run it ----------------------------------------------------------------
 
 const root = mkdtempSync(join(tmpdir(), "pungitore-mod-"));
 try {
-  const mods = { "gpui-kit": mockKit, "gpui-base": mockBase, herdr: mockHerdr };
+  const mods = { "gpui-kit": mockKit, "gpui-base": mockBase, herdr: mockHerdr, "fs-promises-mock": mockFs };
   for (const [name, mod] of Object.entries(mods)) {
     const dir = join(root, "node_modules", name);
     mkdirSync(dir, { recursive: true });
@@ -239,7 +367,10 @@ try {
 
   const load = async (name) => {
     const target = join(root, `${name}.mjs`);
-    copyFileSync(join(MODS, name, "main.js"), target);
+    // Herdr's `fs` is not Node's: point the mod at the shim, so a call the
+    // shim does not have fails here instead of inside Herdr.
+    const source = readFileSync(join(MODS, name, "main.js"), "utf8").replace(/"fs\/promises"/g, '"fs-promises-mock"');
+    writeFileSync(target, source);
     const mod = await import(pathToFileURL(target).href);
     return mod.default;
   };
@@ -252,6 +383,13 @@ try {
     },
     notify: () => {},
     focus_handle: () => ({}),
+    // The Herdr panel starts its reads with a spawn, and a click stops the
+    // click from carrying on to whatever is behind it.
+    spawn: (fn) => {
+      Promise.resolve(fn(cx));
+      return {};
+    },
+    stop_propagation: () => {},
   };
 
   // --- the panel ----------------------------------------------------------
@@ -415,6 +553,60 @@ try {
   );
   check("sending notifies", calls.notify.length === 1, JSON.stringify(calls.notify));
   check("sending closes the dialog", calls.closed.includes("ov1"), JSON.stringify(calls.closed));
+
+  // --- the Herdr panel ----------------------------------------------------
+
+  // The panel is the one mod that looks for the Learning Loop on the disk.
+  // It answered "the Learning Loop is not installed on this machine" on a
+  // machine where the Learning Loop was installed, because the check called
+  // `fs.access` and Herdr's `fs` has no `access`: the call threw and the
+  // throw was read as "not installed". The mock `fs` has the same surface
+  // Herdr has, so the mistake shows up here instead of in the app.
+  console.log("herdr panel mod");
+  overlayProps = { panel: "lessons" };
+  const panelBefore = TEXT.length;
+  const clicksBefore = CLICKS.length;
+  const HerdrPanel = await load("herdr-panel");
+  const herdrPanel = new HerdrPanel({});
+  herdrPanel.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  let panelError = null;
+  try {
+    herdrPanel.render(cx);
+  } catch (err) {
+    panelError = err;
+  }
+  const panelShown = TEXT.slice(panelBefore);
+  check("renders without throwing", !panelError, panelError ? String(panelError.message) : "");
+  check("counts the candidate waiting", panelShown.some((s) => s === "1 waiting"), panelShown.join(" | ").slice(0, 200));
+  check("shows the candidate", panelShown.some((s) => s.includes("A lesson worth keeping.")), panelShown.join(" | ").slice(0, 200));
+
+  // The button runs the Learning Loop's own script. Before the fix the panel
+  // never got that far.
+  const runButton = CLICKS[clicksBefore];
+  check("the run button installed a handler", !!runButton, `${CLICKS.length} handlers`);
+  if (runButton) {
+    const execBefore = calls.exec.length;
+    const textBefore = TEXT.length;
+    runButton({}, cx);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // What the command printed is drawn by the next render.
+    herdrPanel.render(cx);
+    const nodeCall = calls.exec.slice(execBefore).find((c) => c.command === "node");
+    check(
+      "runs the Learning Loop's own script",
+      !!nodeCall && String(nodeCall.args?.[0] ?? "").endsWith("/scripts/staging.js"),
+      JSON.stringify(calls.exec.slice(execBefore)),
+    );
+    const afterRun = TEXT.slice(textBefore);
+    check(
+      "does not say the Learning Loop is not installed",
+      !afterRun.some((s) => s.includes("not installed")),
+      afterRun.join(" | ").slice(-200),
+    );
+    check("shows what the command printed", afterRun.some((s) => s.includes("# Candidate lessons")), afterRun.join(" | ").slice(-200));
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
