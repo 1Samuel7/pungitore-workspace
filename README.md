@@ -304,7 +304,7 @@ plugin installs without a build step. Six tools:
 | `herdr_sessions` | The sessions Herdr is running, each with its agent status and folder |
 | `herdr_read` | What a session is showing right now |
 | `herdr_send` | Types into a session as if a person had, and presses Enter |
-| `herdr_start` | Starts a session and makes a task its first message |
+| `herdr_start` | Starts a session and makes a task its first message, in a checkout of its own |
 | `herdr_doc_get` | Reads Herdr's shared document |
 | `herdr_doc_set` | Writes it, versioned |
 
@@ -353,6 +353,43 @@ Two things about the mod are worth writing down, because both cost an hour:
   on screen. `scripts/test-mod.mjs` therefore runs the mod against a mock host whose
   style methods are callable and nothing else, so that mistake fails in a test
   instead of in the window.
+
+## Sandboxed sessions
+
+A session started from a to-do runs in a **sandbox**: a checkout of its own, on a
+branch of its own, whose commands cannot write outside that checkout. A session that
+goes wrong damages its own work and nothing else.
+
+The sandbox lives in the **wrapper** the session starts through, not in Herdr's
+session runtime (ADR-0031). Herdr's core API has no method for a worktree or a
+container — its worktree lives in a dialog a person types into — so isolating a
+session there would have meant an upstream feature before any session could be
+isolated at all. The wrapper turned out to be Claude Code's own machinery, which
+already had what the decision asked for:
+
+- **`--worktree`** gives the session a checkout at `.claude/worktrees/<name>` inside
+  the repository and a branch of its own, named after the to-do.
+- **A settings layer** (`mods/pungitore-confirm/sandbox.json`) turns on Claude Code's
+  own sandbox: an OS-level boundary that keeps the session's *commands* inside the
+  working directory. `failIfUnavailable` is on, so a sandbox that cannot be set up
+  refuses the command rather than running it bare.
+
+Both paths that start a session — the bridge's `herdr_start` and the panel's
+confirmation dialog — ask one script (`mods/pungitore-confirm/sandbox.sh`) for the
+flags, so the two cannot drift apart. A folder that is not a git repository has no
+checkout to be isolated in, and such a session runs `claude` as it is.
+
+Two things are worth knowing before trusting it:
+
+- **The Write and Edit tools are not confined by the sandbox.** The boundary is on
+  commands; a session that writes files through its own file tools is still writing
+  files. The checkout is what keeps those writes in one place.
+- **The `hc` command-line tool does not run inside the sandbox** — Herdr's runtime
+  directory is read-only there. The session still reaches Herdr over MCP, which is
+  how the panel and the bridge talk to it.
+
+A container, and the worktree's own limits (`git add -A` trips over the sandbox's
+nulled dotfiles), are in `docs/deferred-tools.md` and in the ADR.
 
 ## Token economics on this machine
 

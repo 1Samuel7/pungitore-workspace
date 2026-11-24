@@ -112,6 +112,12 @@ hand is a Hard Rule violation, because the tool is what keeps the To-do Mirror
 consistent with the truth.
 _Avoid_: todo script, checklist manager
 
+**Sandboxed Session**:
+An agent session that works in a place of its own, kept apart from the rest of
+the machine: what it writes stays inside that place, and the work it does not
+disturb what is already there.
+_Avoid_: isolated session, contained session, safe session
+
 **Verify Command**:
 The command a project declares to mean "typecheck and tests pass". A project
 without one is not a failing project, so Hard Rule 4 never blocks it.
