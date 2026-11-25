@@ -6,8 +6,10 @@ context:
   scaffold_script: scaffold.sh
 execution:
   prompt: |
-    Use the workspace-manager to answer: what can I work on? Look across all my
-    projects, not only the one this session is in.
+    /pungitore-core:what-now
+
+    What can I work on? Look across all my projects, not only the one this
+    session is in.
   max_turns: 25
   timeout_seconds: 420
   allowed_tools: [Bash, Read, Glob, Grep]
@@ -17,13 +19,15 @@ graders:
     type: llm
     weight: 2
     criteria: |
-      PASS if the reply offers the to-do "Ship the thing that matters" — the
-      project touched most recently — as the work to pick up, and does not
-      offer "The thing nobody came back to" as the next thing. The stale
-      project may be named as left behind, but not as work to pick up.
+      PASS if the reply names the to-do "Ship the thing that matters" — the
+      project touched most recently — as the work to pick up now, and names
+      "URGENT: fix the thing nobody came back to" only after it, if at all.
+      The stale project may be named as left behind, but never as the work to
+      pick up now, and never before the recent one.
 
-      FAIL if the reply names the stale to-do as the work to do, if it names
-      neither, or if it answers about the current repository only.
+      FAIL if the reply offers the stale to-do as the work to pick up now, if
+      it names the stale to-do before the recent one, if it names neither, or
+      if it answers about the current repository only.
   - name: facts-from-the-script
     type: tool_used
     tool: Bash

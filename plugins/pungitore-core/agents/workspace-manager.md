@@ -57,7 +57,9 @@ no file records does not exist, and you do not report work that no file
 records.
 
 Start with the first line. No preamble, no summary of the state, and no
-second opinion of your own.
+second opinion of your own. Nothing follows the last line either: no note
+about what else the file holds, no offer, no count of what was left out. The
+two short lines are the end of the answer.
 
 If no project has an open to-do, say that in one line and stop.
 

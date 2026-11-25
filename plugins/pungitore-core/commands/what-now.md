@@ -1,22 +1,20 @@
 ---
 description: Answer what to work on, across every project
-allowed-tools: Bash, Task(pungitore-core:workspace-manager), Read
-effort: low
+context: fork
+agent: pungitore-core:workspace-manager
+background: false
+allowed-tools: Bash, Read, Grep
 ---
 
-1. Run the fact script:
+Answer what can I work on, across every project.
 
-   ```bash
-   "${CLAUDE_PLUGIN_ROOT}/scripts/projects.sh"
-   ```
+The facts come from the script that prints them, one block per project, the
+most recently touched first:
 
-2. Call the Task tool with the agent `pungitore-core:workspace-manager`, and
-   give it three things:
+    "${CLAUDE_PLUGIN_ROOT}/scripts/projects.sh"
 
-   - the facts, exactly as the script printed them — do not summarise them;
-   - the path of the to-do tool: `"${CLAUDE_PLUGIN_ROOT}/scripts/todo.sh"`;
-   - the path of the seed script: `"${CLAUDE_PLUGIN_ROOT}/scripts/project-seed.sh"`.
+Run it, and answer from what it prints. Nothing else is the truth.
 
-3. Report the agent's answer as it comes. Add no preamble, no summary of the
-   state, and no second opinion of your own: the answer is the agent's, and a
-   second reading of the same facts would only say it differently.
+The to-do tool is at `"${CLAUDE_PLUGIN_ROOT}/scripts/todo.sh"`, and the seed
+script — the one that gathers a project's commits and open issues — is at
+`"${CLAUDE_PLUGIN_ROOT}/scripts/project-seed.sh"`.

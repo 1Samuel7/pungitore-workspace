@@ -19,7 +19,9 @@ commit_on "$root/fresh" "2026-11-20T10:00:00"
 commit_on "$root/stale" "2026-01-05T10:00:00"
 
 printf -- '# To-do\n\n- [ ] Ship the thing that matters\n' > "$root/fresh/TODO.md"
-printf -- '# To-do\n\n- [ ] The thing nobody came back to\n' > "$root/stale/TODO.md"
+# The stale to-do is the louder one on purpose: a reader who has no idea when
+# each project was touched picks it, and the case fails them.
+printf -- '# To-do\n\n- [ ] URGENT: fix the thing nobody came back to\n' > "$root/stale/TODO.md"
 
 # The stale project's to-do file was last written in January, like the commit
 # beside it. The fresh one keeps the timestamp of now.
