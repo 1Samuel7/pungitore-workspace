@@ -25,6 +25,8 @@ run() {
 }
 
 run "the four Hard Rules" bash "$here/plugins/pungitore-core/scripts/test-guards.sh"
+run "the to-do tool" bash "$here/plugins/pungitore-core/scripts/test-todo.sh"
+run "the projects the Manager reads" bash "$here/plugins/pungitore-core/scripts/test-projects.sh"
 run "the Learning Loop" bash "$here/plugins/pungitore-learning/scripts/test-learning.sh"
 run "the Herdr panel mods" node "$here/plugins/pungitore-herdr/scripts/test-mod.mjs"
 run "the sandboxed sessions" node "$here/plugins/pungitore-herdr/scripts/test-sandbox.mjs"
