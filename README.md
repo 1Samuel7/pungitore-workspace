@@ -187,8 +187,8 @@ not a failing project.
 One question — *what can I work on?* — answered across every project, not only the
 one the terminal is in.
 
-`/pungitore-core:what-now` reads the facts and hands them to the **Manager**, an
-agent in `pungitore-core` that turns them into an answer: the five most recent
+`/pungitore-core:what-now` forks the **Manager**, an agent in `pungitore-core`
+that reads the facts and turns them into an answer: the five most recent
 projects that have an open to-do, one line each, and every line a command to run.
 
 The projects are the folders one level below a configured root — a `projectsRoot`
