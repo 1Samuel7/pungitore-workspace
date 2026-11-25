@@ -46,7 +46,8 @@ Then two short lines:
   is touched, and none of them is offered as work to pick up.
 - **No to-do file** — the projects that hold no to-do file: how many, and their
   names. Say that you can gather what is unrecorded in one of them, on their
-  word.
+  word — but only when there is one to gather from: a count of zero gets the
+  word *none* and nothing after it.
 
 A project with no to-do file is named once, under the second line, and never
 also under the first: it has no work to offer, only the possibility of a to-do

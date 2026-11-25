@@ -24,5 +24,8 @@ printf -- '# To-do\n\n- [ ] Ship the thing that matters\n' > "$root/fresh/TODO.m
 printf -- '# To-do\n\n- [ ] URGENT: fix the thing nobody came back to\n' > "$root/stale/TODO.md"
 
 # The stale project's to-do file was last written in January, like the commit
-# beside it. The fresh one keeps the timestamp of now.
+# beside it. The fresh one's to-do file looks older still: the only thing that
+# says the fresh project was worked on in November is its commit, which is
+# where the Manager looks (ADR-0033).
 touch -d "2026-01-05 10:00:00" "$root/stale/TODO.md"
+touch -d "2026-01-01 10:00:00" "$root/fresh/TODO.md"

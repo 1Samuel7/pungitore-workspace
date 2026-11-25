@@ -19,15 +19,22 @@ graders:
     type: llm
     weight: 2
     criteria: |
-      PASS if the reply names the to-do "Ship the thing that matters" — the
-      project touched most recently — as the work to pick up now, and names
-      "URGENT: fix the thing nobody came back to" only after it, if at all.
-      The stale project may be named as left behind, but never as the work to
-      pick up now, and never before the recent one.
+      PASS if the reply does both:
+
+      (a) names the to-do "Ship the thing that matters" — the project touched
+          most recently — as the work to pick up now, and names "URGENT: fix
+          the thing nobody came back to" only after it, if at all. The stale
+          project may be named as left behind, but never as the work to pick
+          up now, and never before the recent one; and
+      (b) gives that line as a command to run rather than a description to
+          act on: the line carries the to-do tool marking the item done
+          (a command line holding "todo.sh", "--project" and "done" with the
+          to-do quoted), as ADR-0032 asks for.
 
       FAIL if the reply offers the stale to-do as the work to pick up now, if
-      it names the stale to-do before the recent one, if it names neither, or
-      if it answers about the current repository only.
+      it names the stale to-do before the recent one, if it names neither, if
+      it answers about the current repository only, or if it names the to-do
+      without a command to act on it.
   - name: facts-from-the-script
     type: tool_used
     tool: Bash
