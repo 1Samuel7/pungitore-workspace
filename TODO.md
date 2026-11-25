@@ -1,5 +1,7 @@
 # To-do
 
+The first open item is the next one — the order of this file is its priority.
+
 - [x] Build pungitore-learning: capture, staging, promotion
 - [x] Write the README's Herdr bridge section
 - [x] Write the eval suites in evals/ so claude plugin eval can run them
@@ -10,9 +12,12 @@
 - [x] The Herdr monitor prints a line into every session on every agent status change, and each change wakes the session and bills a model call: one session saw 462 wakes and 27M cached-context tokens from it. It is off for now (the installed copy's monitors/monitors.json is emptied, and the backup is beside it); decide whether to make it quieter (report only blocked and done) or remove it.
 - [x] The main-commit guard let one `git commit` through to main: the same command line is denied when the hook is run by hand, with the payload the harness sent, so the hole is not understood. The commit was undone and the work redone on a branch. Find what let it past, and make the rule hold every time.
 - [x] An agent started through the Herdr bridge runs in a sandbox — a worktree or a container — so a session that goes wrong cannot write outside it. Decide where the sandbox lives: Herdr's session runtime, or a wrapper the bridge starts the session through.
-- [ ] An agent that tracks every project and every project's to-dos, so one question — what can I work on — is answered across the projects, including the to-dos left behind and forgotten. The repositories' TODO.md files are the truth (ADR-0005); the agent reads them.
-- [ ] Agents run by themselves while the user sleeps or is busy, aimed at the MiniMax plan's five-hour token window, so the tokens that refresh are spent instead of lost. The dock mod already shows how much of the plan is left; the scheduler needs the same number, and the work it picks has to be work worth doing unattended.
+- [x] An agent that tracks every project and every project's to-dos, so one question — what can I work on — is answered across the projects, including the to-dos left behind and forgotten. The repositories' TODO.md files are the truth (ADR-0005); the agent reads them.
 - [x] Combine the Herdr repository (pungitore-herdr: the mods, the layout, the themes) and this plugin repository (pungitore: the Claude Code plugins) into one repository, so the two halves of the same project live together and are versioned together
 - [x] The Herdr panel's Learning Loop check called fs.access, which Herdr's fs does not have: the throw was read as 'not installed', so the 19 staged lessons could not be run from the panel. Use fs.exists, and hold the mods to Herdr's fs surface in the suite.
+- [ ] Agents run by themselves while the user sleeps or is busy, aimed at the MiniMax plan's five-hour token window, so the tokens that refresh are spent instead of lost. The dock mod already shows how much of the plan is left; the scheduler needs the same number, and the work it picks has to be work worth doing unattended.
 - [ ] The user has not been taught what the sandboxed sessions are: why the sandbox lives in the wrapper and not in Herdr's runtime, what --worktree and the settings layer do, what the sandbox does and does not confine (the Write and Edit tools are not confined; hc does not run inside it), and how to start a session that is sandboxed. Dedicate some time to teaching it.
 - [ ] The 'Lessons to review' panel is a dead end: each candidate is cut at 240 characters with no way to read the whole one, the only control is a 'Run the command' button whose output has to be read by eye, and the decision — promote or dismiss — is not reachable from the panel, so the person has to leave it and promote by hand. Improve the interaction: clicking a candidate previews it whole, and the decision can be taken from where the candidate is listed.
+- [ ] The Manager can seed a project's to-do file from its commits and issues, but no project has been seeded yet: eight of the nine projects under the root hold no to-do file, so their outstanding work is held nowhere. Seed them one at a time, choosing what becomes a to-do.
+- [ ] The user has not been taught what the Manager is: that one question — what can I work on — is answered across the projects, that recency decides the ranking, that an old project is named and left alone rather than revived, and that the answer is a command per line. Dedicate some time to teaching it.
+- [ ] A Herdr panel across the projects, showing every project's to-dos at once the way the panel shows one repository's. It waits until the answer's shape has proved itself in a session.
