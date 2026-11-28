@@ -3,7 +3,7 @@
 // popup with props { panel: "theme" | "usage" | "lessons" }.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import * as fs from "fs/promises";
 import { theme, themes, run, shared, setShared, props, closeOverlay, exec, checking, home } from "herdr";
 
@@ -149,6 +149,10 @@ async function readCandidates() {
         continue;
       }
       const cwd = /^- cwd: (.*)$/m.exec(text)?.[1] ?? "";
+      // The file is named after the session it belongs to, and two sessions
+      // both have a C1. The id the Learning Loop's script knows is therefore
+      // the two of them together.
+      const session = file.replace(/\.md$/, "");
       const heading = /^### (C\d+) — (\S+) — ([a-z]+)(?::[^\n]*)?$/gm;
       let match;
       while ((match = heading.exec(text))) {
@@ -159,6 +163,9 @@ async function readCandidates() {
         const next = rest.search(/^### /m);
         out.push({
           id: match[1],
+          key: `${session}#${match[1]}`,
+          // The same key, with a character the element id may not hold.
+          dom: `${session}-${match[1]}`,
           at: match[2],
           cwd,
           text: (next < 0 ? rest : rest.slice(0, next)).trim(),
@@ -187,15 +194,88 @@ async function stagingScript() {
   return null;
 }
 
+// The words a lesson is filed under: lowercase, dashed, and no longer than
+// sixty characters. The letters a keyboard has are the ones a file may hold,
+// so the accents are folded away first.
+function ascii(text) {
+  return String(text ?? "")
+    .replace(/[áàäâãå]/g, "a")
+    .replace(/[éèëê]/g, "e")
+    .replace(/[íìïî]/g, "i")
+    .replace(/[óòöôõ]/g, "o")
+    .replace(/[úùüû]/g, "u")
+    .replace(/ñ/g, "n")
+    .replace(/ç/g, "c");
+}
+
+// The name of a lesson: what it is called, in one dashed word. The cut is on
+// a word — a name cut in half is not a name.
+function slugOf(text) {
+  const base = ascii(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "")
+    .replace(/-+$/, "");
+  if (base.length <= 60) return base;
+  const cut = base.slice(0, 60).replace(/-+$/, "");
+  const at = cut.lastIndexOf("-");
+  return at > 0 ? cut.slice(0, at) : cut;
+}
+
+// The first sentence of a statement: what it is about.
+function firstSentence(text) {
+  const all = String(text ?? "").replace(/\s+/g, " ").trim();
+  const at = all.search(/[.!?](\s|$)/);
+  return at > 0 ? all.slice(0, at + 1).trim() : all;
+}
+
+// A line short enough to be a description: the Learning Loop's script refuses
+// a description of more than sixty characters, and the cut is on a word.
+function clip(text, max) {
+  const s = String(text ?? "");
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > (max - 1) * 0.5 ? cut.slice(0, at) : cut).replace(/[\s,;:]+$/, "")}…`;
+}
+
+// The heading of a lesson: the name it is filed under, said the way a person
+// says it.
+function titleOf(name) {
+  const words = String(name ?? "").split("-").filter(Boolean);
+  if (!words.length) return "The lesson";
+  return `${words[0].charAt(0).toUpperCase()}${words[0].slice(1)}${words.length > 1 ? ` ${words.slice(1).join(" ")}` : ""}`;
+}
+
+// The lesson as it is written down: a heading, and the statement in the
+// person's own words.
+function bodyOf(name, text) {
+  return `# ${titleOf(name)}\n\n${String(text ?? "").trim()}\n`;
+}
+
 export default class Panel extends View {
   init(_props, cx) {
     this.usage = shared("herdr.usage") ?? null;
     this.candidates = null;
-    this.output = null;
-    this.running = false;
+    // The candidate being read, by the id the Learning Loop's script knows.
+    this.open = null;
+    // The fields the decision is taken with.
+    this.name = null;
+    this.when = null;
+    this.reason = null;
+    this.as = "skill";
+    this.scope = "global";
+    this.working = false;
+    this.said = null;
+    this.failed = false;
+    this.handle = null;
     if (checking()) return;
     if (props()?.panel === "usage") cx.spawn(async (cx) => this.refresh(cx));
-    if (props()?.panel === "lessons") cx.spawn(async (cx) => this.readLessons(cx));
+    if (props()?.panel === "lessons") {
+      // The lessons face has fields to type in, so it takes the keyboard.
+      this.handle = cx.focus_handle();
+      cx.spawn(async (cx) => this.readLessons(cx));
+    }
   }
 
   // The candidates, read from the staging files.
@@ -204,26 +284,104 @@ export default class Panel extends View {
     cx.notify();
   }
 
-  // The Learning Loop's own command, run and shown here.
-  async runCommand(cx) {
-    this.running = true;
-    this.output = null;
+  // The candidate on screen, the one the decision is about.
+  current() {
+    return (this.candidates ?? []).find((c) => c.key === this.open) ?? null;
+  }
+
+  // Open a candidate: the whole of it, and the fields the decision needs.
+  expand(c, cx) {
+    const first = firstSentence(c.text);
+    this.open = c.key;
+    this.as = "skill";
+    this.scope = "global";
+    this.name = InputState.new({ value: slugOf(first), placeholder: "always-run-the-typecheck" });
+    this.when = InputState.new({ value: clip(first, 60), placeholder: "Read before reporting work is done" });
+    this.reason = InputState.new({ value: "not a durable lesson", placeholder: "Why it is not a lesson" });
+    this.said = null;
+    this.failed = false;
+    cx.notify();
+    // The keyboard goes to the name, so the first thing the person can do is
+    // change it. It is not on the box the moment the card opens, so it is
+    // asked for again.
+    cx.timer.after(0, (cx) => this.name?.focus());
+    cx.timer.after(600, (cx) => this.name?.focus());
+  }
+
+  collapse(cx) {
+    this.open = null;
+    this.name = null;
+    this.when = null;
+    this.reason = null;
+    cx.notify();
+  }
+
+  // The Learning Loop's own script, run with the command that decides.
+  async decide(command, args, cx) {
+    this.working = true;
     cx.notify();
     const path = await stagingScript();
+    let r;
     if (!path) {
-      this.output = "The Learning Loop is not installed on this machine.";
-      this.running = false;
+      r = { code: 1, stdout: "", stderr: "The Learning Loop is not installed on this machine." };
+    } else {
+      try {
+        r = await exec("node", [path, command, ...args], { timeout: 20000 });
+      } catch (e) {
+        r = { code: 1, stdout: "", stderr: String(e?.message ?? e) };
+      }
+    }
+    this.working = false;
+    this.failed = r.code !== 0;
+    this.said = r.code === 0
+      ? String(r.stdout ?? "").trim() || "Done."
+      : String(r.stderr ?? "").trim() || `The command failed (${r.code}).`;
+    if (r.code === 0) this.collapse(cx);
+    cx.notify();
+    // The candidate is decided: the list is read again so the count is true.
+    await this.readLessons(cx);
+  }
+
+  // Promote: the statement becomes a lesson, filed under the name the person
+  // gave it.
+  promote(cx) {
+    const c = this.current();
+    if (!c || this.working) return;
+    const name = slugOf(this.name?.value() ?? "");
+    if (!name) {
+      this.said = "A lesson needs a name.";
+      this.failed = true;
       cx.notify();
       return;
     }
-    try {
-      const r = await exec("node", [path, "list"], { timeout: 20000 });
-      this.output = String(r.stdout ?? "").trim() || String(r.stderr ?? "").trim() || "(nothing to show)";
-    } catch (e) {
-      this.output = String(e?.message ?? e);
+    const when = clip((this.when?.value() ?? "").trim(), 60);
+    if (this.as === "skill" && !when) {
+      this.said = "A skill needs to say when to read it.";
+      this.failed = true;
+      cx.notify();
+      return;
     }
-    this.running = false;
-    cx.notify();
+    if (this.scope === "project" && !c.cwd) {
+      this.said = "This candidate has no folder, so it cannot be written to a project.";
+      this.failed = true;
+      cx.notify();
+      return;
+    }
+    const args = ["--id", c.key, "--scope", this.scope, "--slug", name, "--as", this.as];
+    if (this.as === "skill") args.push("--description", when);
+    if (this.scope === "project") args.push("--project", c.cwd);
+    args.push("--body", bodyOf(name, c.text));
+    this.decide("promote", args, cx);
+  }
+
+  // Dismiss: it was not a lesson. The reason goes with it.
+  dismiss(cx) {
+    const c = this.current();
+    if (!c || this.working) return;
+    const args = ["--id", c.key];
+    const reason = (this.reason?.value() ?? "").trim();
+    if (reason) args.push("--reason", reason);
+    this.decide("dismiss", args, cx);
   }
 
   async refresh(cx) {
@@ -361,29 +519,161 @@ export default class Panel extends View {
       .child(body);
   }
 
-  // One candidate: where it came from, when, and what it says.
+  // One candidate: where it came from, when, and what it says. Clicking it
+  // opens the whole of it, with the decision on the same card.
+  //
+  // The part that opens the candidate is not the part the fields are in: a
+  // click reaches every handler on its way up, so a box the person is typing
+  // in would close the candidate under their hands.
   candidate(t, c) {
-    const text = c.text.length > 240 ? `${c.text.slice(0, 240)}…` : c.text;
-    return v_flex()
-      .id(`candidate-${c.id}`)
+    const open = this.open === c.key;
+    const header = h_flex()
+      .items_center()
+      .gap(6)
+      .child(div().flex_none().text_size(10).text_color(t.dim).child(open ? "▾" : "▸"))
+      .child(div().flex_none().text_size(10).text_color(t.dim).child(c.id))
+      .child(div().flex_1().min_w(0).truncate().text_size(10).text_color(t.dim).child(c.cwd))
+      .child(div().flex_none().text_size(10).text_color(t.dim).child(c.at.slice(0, 10)));
+    const opener = (el) =>
+      el
+        .id(`open-${c.dom}`)
+        .cursor_pointer()
+        .hover((s) => s.opacity(0.9))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (open) this.collapse(cx);
+          else this.expand(c, cx);
+        });
+    const card = v_flex()
+      .id(`candidate-${c.dom}`)
       .gap(2)
       .px(8)
       .py(6)
       .rounded(6)
-      .bg(t.raised)
+      .bg(t.raised);
+    if (!open) {
+      const text = c.text.length > 240 ? `${c.text.slice(0, 240)}…` : c.text;
+      return card.child(
+        opener(v_flex().gap(2).child(header).child(div().text_size(11).text_color(t.foreground).child(text))),
+      );
+    }
+    return card
+      .child(opener(header))
       .child(
-        h_flex()
-          .items_center()
-          .gap(6)
-          .child(div().flex_none().text_size(10).text_color(t.dim).child(c.id))
-          .child(div().flex_1().min_w(0).truncate().text_size(10).text_color(t.dim).child(c.cwd))
-          .child(div().flex_none().text_size(10).text_color(t.dim).child(c.at.slice(0, 10))),
+        v_flex()
+          .max_h(120)
+          .overflow_y_scrollbar()
+          .child(div().text_size(11).text_color(t.foreground).child(c.text)),
       )
-      .child(div().text_size(11).text_color(t.foreground).child(text));
+      .child(this.form(t, c));
   }
 
-  // The candidates waiting for a decision, and the Learning Loop's own
-  // command, which says the same thing in more words.
+  // A field of the decision: the name the lesson is filed under, the line
+  // that says when to read it, and the reason it is not one.
+  field(t, label, state, id, hint) {
+    return h_flex()
+      .id(id)
+      .gap(6)
+      .items_center()
+      .child(div().flex_none().w(34).text_size(10).text_color(t.dim).child(label))
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .h(26)
+          .px(8)
+          .items_center()
+          .rounded(6)
+          .border_1()
+          .border_color(t.input)
+          .bg(t.background)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .child(Input.new(state).flex_1().h_full().text_size(11).text_color(t.foreground)),
+      )
+      .when(hint, (el) => el.child(div().flex_none().text_size(9.5).text_color(t.dim).child(hint)));
+  }
+
+  // Two choices, and the one that is chosen is filled.
+  choice(t, id, label, options, value, pick) {
+    const one = (key, text) =>
+      h_flex()
+        .id(`${id}-${key}`)
+        .h(22)
+        .px(8)
+        .items_center()
+        .rounded(5)
+        .cursor_pointer()
+        .bg(value === key ? (t.selected ?? t.accent) : t.raised)
+        .text_color(value === key ? t.foreground : t.muted)
+        .hover((s) => s.opacity(0.9))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          pick(key);
+          cx.notify();
+        })
+        .child(text);
+    return h_flex()
+      .gap(6)
+      .items_center()
+      .child(div().flex_none().text_size(10).text_color(t.dim).child(label))
+      .child(one(options[0][0], options[0][1]))
+      .child(one(options[1][0], options[1][1]));
+  }
+
+  // The fields and the buttons: everything the decision needs, on the card
+  // the candidate is listed on.
+  form(t, c) {
+    const button = (id, text, primary, action) =>
+      h_flex()
+        .id(id)
+        .h(26)
+        .px(10)
+        .items_center()
+        .rounded(6)
+        .cursor_pointer()
+        .bg(primary ? t.solid : t.raised)
+        .text_color(primary ? t.solid_foreground : t.foreground)
+        .hover((s) => s.opacity(0.9))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          action(cx);
+        })
+        .child(text);
+    const busy = this.working;
+    return v_flex()
+      .gap(6)
+      .pt(2)
+      .child(this.field(t, "Name", this.name, `name-${c.dom}`))
+      .when(this.as === "skill", (el) => el.child(this.field(t, "When", this.when, `when-${c.dom}`, "when to read it")))
+      .child(this.field(t, "Why not", this.reason, `reason-${c.dom}`))
+      .child(
+        h_flex()
+          .gap(12)
+          .items_center()
+          .child(
+            this.choice(t, `as-${c.dom}`, "Write as", [["skill", "a skill"], ["rule", "a rule"]], this.as, (key) => {
+              this.as = key;
+            }),
+          )
+          .child(
+            this.choice(t, `where-${c.dom}`, "Where", [["global", "global"], ["project", "the project"]], this.scope, (key) => {
+              this.scope = key;
+            }),
+          ),
+      )
+      .child(
+        h_flex()
+          .gap(6)
+          .items_center()
+          .child(button(`promote-${c.dom}`, busy ? "Working…" : "Promote", true, (cx) => this.promote(cx)))
+          .child(button(`dismiss-${c.dom}`, "Dismiss", false, (cx) => this.dismiss(cx)))
+          .child(div().flex_1())
+          .child(button(`close-${c.dom}`, "Close", false, (cx) => this.collapse(cx))),
+      );
+  }
+
+  // The candidates waiting for a decision, and the decision itself: each
+  // candidate is opened where it is listed, and the answer is given there.
   lessonsPanel(t) {
     const list = this.candidates;
     const body = list === null
@@ -397,6 +687,14 @@ export default class Panel extends View {
       .p(10)
       .gap(8)
       .bg(t.popover)
+      .when(this.handle, (el) => el.track_focus(this.handle))
+      .on_key_down((e, cx) => {
+        if (e.key !== "escape") return;
+        // The open candidate first; the popup after it.
+        if (this.open) this.collapse(cx);
+        else closeOverlay(props()?.overlay);
+        cx.stop_propagation();
+      })
       .child(
         h_flex()
           .items_center()
@@ -411,40 +709,9 @@ export default class Panel extends View {
           .text_color(t.dim)
           .child("Statements your sessions looked like lessons, waiting for a decision."),
       )
-      .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().gap(6).children(body))
-      .when(this.output, (el) =>
-        el.child(
-          v_flex()
-            .max_h(150)
-            .overflow_y_scrollbar()
-            .px(8)
-            .py(6)
-            .rounded(6)
-            .bg(t.raised)
-            .child(div().text_size(10).text_color(t.dim).child(this.output)),
-        ),
-      )
-      .child(
-        h_flex()
-          .gap(8)
-          .items_center()
-          .child(
-            h_flex()
-              .id("lessons-run")
-              .h(26)
-              .px(10)
-              .items_center()
-              .rounded(6)
-              .cursor_pointer()
-              .bg(t.raised)
-              .text_color(t.foreground)
-              .hover((s) => s.opacity(0.9))
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                this.runCommand(cx);
-              })
-              .child(this.running ? "Running…" : "Run the command"),
-          ),
+      .child(v_flex().flex_1().min_h(0).max_h(300).overflow_y_scrollbar().gap(6).children(body))
+      .when(this.said, (el) =>
+        el.child(div().text_size(10.5).text_color(this.failed ? t.blocked : t.muted).child(this.said)),
       );
   }
 

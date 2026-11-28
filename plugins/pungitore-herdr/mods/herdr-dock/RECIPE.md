@@ -29,7 +29,7 @@ Two rows, 70px tall in all, the full width of the sidebar column (268px in `layo
 - **Hover** paints `t.hover` behind whichever target the pointer is on. The strip's tooltip is the plan in one line: `MiniMax M: 22% of the 5-hour window used · credits back 14:20 · resets 19:22`. The Themes glyph only says "Themes"; the lessons row says "Candidate lessons waiting to be promoted into your rules".
 - **Click the Themes glyph** and a 250x170 popup opens beside the bar with the three themes: Default (dot `#61afef`), Tron blue (`#4dd2ff`), Tron orange (`#ff9f1c`). The one in use is highlighted and carries a check; picking a row switches the app's theme and closes the popup.
 - **Click the plan strip** and a 320x220 popup opens with the plan in full: the model name, a "5h window" meter, a "this week" meter when the plan has one, and up to four past "credits back" times.
-- **Click the lessons row** and a 420x460 popup opens with the candidate lessons waiting for a decision: one card per candidate with its id, the folder it came from, the day it was staged and the lesson itself; below them a **"Run the command"** button that runs the Learning Loop's own `staging.js list` and shows what it prints.
+- **Click the lessons row** and a 420x460 popup opens with the candidate lessons waiting for a decision: one card per candidate with its id, the folder it came from, the day it was staged and the lesson itself; clicking a card opens it whole and the decision — promote or dismiss — is taken there.
 - **Keys** reach the mod by its name: `ctrl-shift-g` = `herdr-dock.theme`, `ctrl-shift-i` = `herdr-dock.pin`.
   - `ctrl-shift-g` does **not** open the theme panel — it steps the theme through Default → Tron blue → Tron orange → Default, with no popup.
   - `ctrl-shift-i` pins or unpins the space in front and says so in a toast: "Pinned" with the space's name, or "Unpinned". A pinned space grows an 8px white pin glyph at the right of its row in the Spaces list, and its menu offers "Unpin space" instead of "Close" (it reads "Close (pinned — unpin first)" and refuses with a warning).
@@ -93,7 +93,7 @@ Two rows, 70px tall in all, the full width of the sidebar column (268px in `layo
 - `herdr-app check ~/.config/herdr-app/mods/herdr-dock` exits 0, and `herdr-app status` reports no error for the mod.
 - In the `herdr` layout the sidebar's last block above Settings is a 70px strip with a hairline above it; its lower row holds (left to right) a round glyph, the word "MiniMax", a 5px bar, a percentage and a clock time.
 - With the Learning Loop installed and candidates waiting, the strip shows a row above that one reading "7 lessons to review"; with nothing waiting, that row is not there and the lower row sits centred in the block.
-- Clicking the lessons row opens a popup listing the candidates and a "Run the command" button, and the button prints the Learning Loop's own list.
+- Clicking the lessons row opens a popup listing the candidates, and the decision — promote or dismiss — is taken from the card the candidate is listed on.
 - With `mmx` working, the strip shows a number equal to `100 − current_interval_remaining_percent`, and the bar's filled part is the leading `round(36 × used/100)` segments, green at the left.
 - With `mmx` off the `PATH`, the strip reads "No plan" and hovering it shows the error.
 - Clicking the left glyph opens a popup with the three rows Default, Tron blue and Tron orange, each with its coloured dot; clicking Tron blue changes the app's theme and closes the popup.
