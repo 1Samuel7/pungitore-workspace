@@ -1,0 +1,41 @@
+{
+  "note": "Perfiles de modelo para Claude Code contra MiniMax. Fuente unica: el comando 'cc' y el mod herdr-models de Herdr leen este archivo. Los precios son USD por millon de tokens.",
+  "profiles": [
+    {
+      "id": "flash",
+      "label": "Flash",
+      "model": "MiniMax-M3.1-Flash",
+      "effort": "medium",
+      "window": 300000,
+      "price": { "in": 0.15, "out": 0.60 },
+      "use": "Explorar, leer, tareas mecanicas. Barato y rapido."
+    },
+    {
+      "id": "m3",
+      "label": "M3",
+      "model": "MiniMax-M3",
+      "effort": "high",
+      "window": 500000,
+      "price": { "in": 0.30, "out": 1.20 },
+      "use": "El dia a dia: codigo normal, refactors, documentacion."
+    },
+    {
+      "id": "m4",
+      "label": "M4",
+      "model": "MiniMax-M4",
+      "effort": "high",
+      "window": 900000,
+      "price": { "in": 0.80, "out": 3.10 },
+      "use": "Lo dificil: arquitectura, bugs tenaces, sesiones largas."
+    },
+    {
+      "id": "m4-max",
+      "label": "M4 max",
+      "model": "MiniMax-M4",
+      "effort": "max",
+      "window": 900000,
+      "price": { "in": 0.80, "out": 3.10 },
+      "use": "Razonamiento al maximo, solo cuando de verdad hace falta."
+    }
+  ]
+}
