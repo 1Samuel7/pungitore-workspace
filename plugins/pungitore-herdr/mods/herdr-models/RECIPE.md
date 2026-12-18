@@ -19,6 +19,9 @@ offers two ways to use one.
   - a first line: the profile's name in 12.5px semibold `theme().foreground`, the
     model id in 10.5px `theme().dim` (truncated), and at the right the price
     per million tokens in 10.5px `theme().muted`, "0,80 $ in · 3,10 $ out";
+  - an optional second line in 10.5px `theme().dim`, when the profile has a
+    `priceNote`: a price that changes with the hour says when, right under the
+    price it qualifies;
   - a second line in 10.5px `theme().dim`: "esfuerzo high · ventana 900K antes
     de compactar";
   - a third line in 11px `theme().muted`: what the profile is for;
@@ -37,6 +40,9 @@ offers two ways to use one.
   that ships in the mod's own folder (`mods/herdr-models/profiles.json`) is the
   fallback when the person's file is missing or unreadable. The file is read
   again every ten seconds, so an edit is picked up without a restart.
+  - A profile is `{id, label, model, effort, window, price:{in,out}, use}` and
+    may carry a `priceNote` for a price that changes with the hour. `window` is
+    in tokens; the prices are USD per million tokens.
 - **Abrir sesión** opens a new tab in the space in front, running
   `claude --model <model> --effort <effort> --autocompact <window>`. Nothing in
   `~/.claude/settings.json` is read or written by this: the three numbers travel

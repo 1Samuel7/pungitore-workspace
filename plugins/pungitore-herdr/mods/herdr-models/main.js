@@ -203,6 +203,10 @@ export default class Models extends View {
               .child(`${sayPrice(price.in)} in · ${sayPrice(price.out)} out`),
           ),
       )
+      // A price that changes with the hour says so, next to the price.
+      .when(p.priceNote, (el) =>
+        el.child(div().text_size(10.5).text_color(t.dim).child(p.priceNote)),
+      )
       .child(
         div()
           .text_size(10.5)

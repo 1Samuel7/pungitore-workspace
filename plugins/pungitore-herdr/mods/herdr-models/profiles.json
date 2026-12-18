@@ -7,8 +7,24 @@
       "model": "MiniMax-M3.1-Flash",
       "effort": "medium",
       "window": 300000,
-      "price": { "in": 0.15, "out": 0.60 },
+      "price": {
+        "in": 0.15,
+        "out": 0.6
+      },
       "use": "Explorar, leer, tareas mecanicas. Barato y rapido."
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek Flash",
+      "model": "DeepSeek-Flash",
+      "effort": "high",
+      "window": 900000,
+      "price": {
+        "in": 0.3,
+        "out": 1.2
+      },
+      "priceNote": "pico 01:00-04:00 y 06:00-10:00 UTC; fuera de pico 0,15 $ in · 0,60 $ out",
+      "use": "Contexto largo barato: 1M de ventana y el precio mas bajo fuera de pico."
     },
     {
       "id": "m3",
@@ -16,7 +32,10 @@
       "model": "MiniMax-M3",
       "effort": "high",
       "window": 500000,
-      "price": { "in": 0.30, "out": 1.20 },
+      "price": {
+        "in": 0.3,
+        "out": 1.2
+      },
       "use": "El dia a dia: codigo normal, refactors, documentacion."
     },
     {
@@ -25,7 +44,10 @@
       "model": "MiniMax-M4",
       "effort": "high",
       "window": 900000,
-      "price": { "in": 0.80, "out": 3.10 },
+      "price": {
+        "in": 0.8,
+        "out": 3.1
+      },
       "use": "Lo dificil: arquitectura, bugs tenaces, sesiones largas."
     },
     {
@@ -34,7 +56,10 @@
       "model": "MiniMax-M4",
       "effort": "max",
       "window": 900000,
-      "price": { "in": 0.80, "out": 3.10 },
+      "price": {
+        "in": 0.8,
+        "out": 3.1
+      },
       "use": "Razonamiento al maximo, solo cuando de verdad hace falta."
     }
   ]
