@@ -35,13 +35,13 @@ function check(name, condition, detail = "") {
 
 const STYLE_METHODS = [
   "size", "size_full", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
-  "h_full", "max_h", "min_w", "w_full",
+  "h_full", "max_h", "max_w", "min_w", "w_full",
   "text_size", "text_color", "font_semibold", "font_medium", "truncate",
   "min_w", "min_h", "gap", "px", "py", "pb", "pt", "p", "h", "w", "items_center",
   "justify_between", "justify_end", "justify_center", "w_full", "children",
   "child", "id", "cursor_pointer", "hover", "on_click", "when",
-  "overflow_y_scrollbar", "border_1", "border_color", "track_focus",
-  "on_key_down", "on_mouse_down", "opacity",
+  "overflow_y_scrollbar", "border_1", "border_color", "border_t", "border_b",
+  "track_focus", "on_key_down", "on_mouse_down", "on_hover", "opacity", "spin",
 ];
 
 const TEXT = []; // every string the view would show
@@ -114,12 +114,43 @@ const spaces = [
 
 const agents = [{ address: "t1", space: "s1", status: "working", title: "~/repo", app: "claude-code" }];
 
+// The terminals the core knows about: the address, the title the program set
+// and the folder it sits in.
+const terminals = [
+  { address: "t1", title: "Claude Code", cwd: "/repo/src", foreground: { cwd: "/repo/src" } },
+  { address: "t2", title: "samuel@covenant:/tmp", cwd: "/tmp", foreground: { cwd: "/tmp" } },
+];
+
 const panes = [
-  { pane: "p1", tab: "t1", terminal: "t1", cwd: "/repo/src", branch: "main", focused: true, status: "working" },
+  {
+    pane: "p1", tab: "t1", terminal: "t1", cwd: "/repo/src", branch: "main", focused: true, status: "working",
+    title: "Claude Code", program: { name: "Claude Code", agent: true, shell: false, icon: null, tint: true },
+  },
   { pane: "p2", tab: "t2", terminal: "t2", cwd: "/other", branch: "dev", focused: false, status: "idle" },
+  {
+    pane: "p3", tab: "t1", terminal: "t2", cwd: "/tmp", branch: "main", focused: false, status: null,
+    title: "samuel@covenant:/tmp", program: { name: "zsh", agent: false, shell: true, icon: null, tint: true },
+  },
 ];
 
 const focus = { space: "s1", tab: "t1", pane: "p1", terminal: "t1", cwd: "/repo/src", shown: null, agent: null };
+
+// The layout tree, as the app hands it over: the pane's frame and where its
+// header sits.
+const layout = {
+  id: "root",
+  type: "row",
+  children: [
+    {
+      id: "main",
+      type: "block",
+      content: {
+        tab: "active",
+        pane: { header: { position: "top", height: 30 }, background: "background" },
+      },
+    },
+  ],
+};
 
 // What an overlay is opened with, set by the test before a mod is initialised.
 let overlayProps = {};
@@ -143,6 +174,8 @@ const mockHerdr = {
   spaces: () => spaces,
   agents: () => agents,
   panes: () => panes,
+  terminals: () => terminals,
+  layout: () => layout,
   focused: () => focus,
   props: () => overlayProps,
   themes: () => [
@@ -206,6 +239,25 @@ const mockHerdr = {
         stderr: "",
       };
     }
+    if (command === "tail") {
+      // The tail of a session's transcript: the last line that names a model
+      // is the one the session is answering with.
+      return {
+        code: 0,
+        stdout:
+          JSON.stringify({
+            type: "assistant",
+            message: { model: "MiniMax-M3.1-Flash" },
+            effort: "high",
+            perTurnEffort: null,
+          }) + "\n",
+        stderr: "",
+      };
+    }
+    if (command === "ls") {
+      // The transcripts of the folder, newest first.
+      return { code: 0, stdout: "sess-1.jsonl\n", stderr: "" };
+    }
     return { code: 1, stdout: "", stderr: "no such file" };
   },
   openOverlay: (spec) => {
@@ -234,6 +286,7 @@ const mockKit = {
   },
   div: () => element("div"),
   svg: () => element("svg"),
+  image: () => element("image"),
 };
 
 const mockBase = {
@@ -274,6 +327,19 @@ const virtualFs = vdir({
   home: vdir({
     u: vdir({
       ".claude": vdir({
+        // Claude Code writes one file per running session: the session's id,
+        // the folder it works in and the name it has on screen.
+        sessions: vdir({
+          "9999.json": file(
+            JSON.stringify({
+              pid: 9999,
+              sessionId: "sess-1",
+              cwd: "/repo/src",
+              name: "Claude Code",
+              updatedAt: 1797650874185,
+            }),
+          ),
+        }),
         plugins: vdir({
           cache: vdir({
             "pungitore-workspace": vdir({
@@ -646,6 +712,63 @@ try {
     );
     check("shows what the command printed", afterRun.some((s) => s.includes("# Candidate lessons")), afterRun.join(" | ").slice(-200));
   }
+
+  // --- the pane header ----------------------------------------------------
+  //
+  // The header says what the session in front runs on: the model and the
+  // effort, read from the transcript Claude Code writes.
+  console.log("pane header mod");
+  overlayProps = { pane: "p1" };
+  const Pane = await load("herdr-pane");
+  const pane = new Pane({});
+  pane.init(undefined, cx);
+
+  let paneError = null;
+  try {
+    pane.render(cx);
+  } catch (err) {
+    paneError = err;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const paneBefore = TEXT.length;
+  try {
+    pane.render(cx);
+  } catch (err) {
+    paneError = paneError ?? err;
+  }
+  const paneShown = TEXT.slice(paneBefore);
+
+  check("renders without throwing", !paneError, paneError ? String(paneError.message) : "");
+  check("shows the model of the session in front", paneShown.includes("MiniMax-M3.1-Flash"), paneShown.join(" | ").slice(0, 200));
+  check("shows the effort of the session in front", paneShown.includes("· high"), paneShown.join(" | ").slice(0, 200));
+  check(
+    "reads the transcript of the session in front",
+    calls.exec.some((c) => c.command === "tail" && String(c.args?.[2] ?? "").endsWith("sess-1.jsonl")),
+    JSON.stringify(calls.exec.map((c) => [c.command, c.args])),
+  );
+
+  // A pane that runs a shell says the model of the space's Claude session:
+  // the space in front always answers.
+  overlayProps = { pane: "p3" };
+  const shellBefore = TEXT.length;
+  try {
+    pane.render(cx);
+  } catch (err) {
+    paneError = paneError ?? err;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const shellShown = TEXT.slice(shellBefore);
+  try {
+    pane.render(cx);
+  } catch (err) {
+    paneError = paneError ?? err;
+  }
+  const shellAfter = TEXT.slice(shellBefore);
+  check(
+    "a shell pane says the model of the space's session",
+    shellAfter.includes("MiniMax-M3.1-Flash"),
+    shellAfter.join(" | ").slice(0, 200),
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
