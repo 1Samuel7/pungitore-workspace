@@ -40,6 +40,13 @@ Herdr window look and behave the way this one's does. It ships inside the Herdr
 Bridge plugin and is installed into Herdr's app home.
 _Avoid_: config, theme pack, skin
 
+**Model Profile**:
+A named bundle of the three numbers that decide what a session costs: the model
+it runs on, how hard it thinks and how much context it keeps before it
+compacts. One profile is one budget, chosen by name, and it is the same profile
+in the terminal and in the panel.
+_Avoid_: preset, tier, mode
+
 **Hard Rule**:
 A constraint that admits no exception and is therefore enforced in code — a hook
 that blocks the action — rather than stated in prose.

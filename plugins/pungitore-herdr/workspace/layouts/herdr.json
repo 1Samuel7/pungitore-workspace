@@ -146,6 +146,13 @@
                       "content": {
                         "mod": "pungitore-panel"
                       }
+                    },
+                    {
+                      "id": "models",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-models"
+                      }
                     }
                   ],
                   "active": "files"
