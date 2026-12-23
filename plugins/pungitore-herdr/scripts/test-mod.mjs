@@ -98,6 +98,19 @@ function element(label) {
 
 const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [], writes: [] };
 
+// The list of the person's repositories, as `gh` would answer it. The picker
+// reads it and nothing else: the list comes from gh, not from an API of our
+// own.
+const GH_LIST = JSON.stringify([
+  { name: "sanctuary", visibility: "PRIVATE", primaryLanguage: { name: "Shell" }, pushedAt: "2026-12-23T02:45:58Z", url: "https://github.com/1Samuel7/sanctuary" },
+  { name: "obsidian-vault", visibility: "PRIVATE", primaryLanguage: null, pushedAt: "2026-12-23T01:13:02Z", url: "https://github.com/1Samuel7/obsidian-vault" },
+  { name: "pungitore-workspace", visibility: "PRIVATE", primaryLanguage: { name: "JavaScript" }, pushedAt: "2026-12-19T03:39:17Z", url: "https://github.com/1Samuel7/pungitore-workspace" },
+]);
+
+// Whether gh can answer. The test makes it go quiet to see what the picker
+// says when it cannot.
+let ghFails = false;
+
 // The space the window is showing. Its folder is where its *next* terminal
 // starts, and it is not where the work is: the terminal sits in /repo/src,
 // and the repository's TODO.md is at /repo.
@@ -258,6 +271,13 @@ const mockHerdr = {
       // The transcripts of the folder, newest first.
       return { code: 0, stdout: "sess-1.jsonl\n", stderr: "" };
     }
+    if (command === "gh") {
+      // The list of the person's own repositories.
+      if (ghFails) {
+        return { code: 1, stdout: "", stderr: "To get started with GitHub CLI, please run: gh auth login" };
+      }
+      return { code: 0, stdout: GH_LIST, stderr: "" };
+    }
     return { code: 1, stdout: "", stderr: "no such file" };
   },
   openOverlay: (spec) => {
@@ -289,17 +309,33 @@ const mockKit = {
   image: () => element("image"),
 };
 
+// The context the mock hands to the handlers a state's change fires. It is
+// set once the real one exists.
+let mockCx = null;
+
 const mockBase = {
   h_flex: () => element("h_flex"),
   v_flex: () => element("v_flex"),
   Input: { new: () => element("Input") },
   InputState: {
-    new: (options) => ({
-      value: () => options.value ?? "",
-      set_value: () => {},
-      on: () => {},
-      focus: () => {},
-    }),
+    // A state that remembers what it is given: a mod that filters by what
+    // the person typed is only testable if setting a value does something.
+    new: (options) => {
+      const handlers = {};
+      const state = {
+        value: () => state._value,
+        set_value: (next) => {
+          state._value = String(next ?? "");
+          for (const handler of handlers.change ?? []) handler(state._value, mockCx);
+        },
+        on: (name, handler) => {
+          (handlers[name] ??= []).push(handler);
+        },
+        focus: () => {},
+        _value: options.value ?? "",
+      };
+      return state;
+    },
   },
 };
 
@@ -475,6 +511,7 @@ try {
     },
     stop_propagation: () => {},
   };
+  mockCx = cx;
 
   // --- the panel ----------------------------------------------------------
 
@@ -769,6 +806,121 @@ try {
     shellAfter.includes("MiniMax-M3.1-Flash"),
     shellAfter.join(" | ").slice(0, 200),
   );
+  // --- the repository picker ----------------------------------------------
+  //
+  // The dialog that lists the person's own GitHub repositories and makes a
+  // space of the chosen one, and the two verbs of the sidebar's plus that
+  // open it.
+  console.log("repository picker mod");
+
+  overlayProps = { mode: "menu", machine: "desktop", overlay: "ov3" };
+  const menuBefore = TEXT.length;
+  const menuClicks = CLICKS.length;
+  const Repos = await load("herdr-repos");
+  const menu = new Repos({});
+  menu.init(undefined, cx);
+
+  let menuError = null;
+  try {
+    menu.render(cx);
+  } catch (err) {
+    menuError = err;
+  }
+  const menuShown = TEXT.slice(menuBefore);
+  check("the menu renders without throwing", !menuError, menuError ? String(menuError.message) : "");
+  check("the menu offers an empty space", menuShown.includes("Espacio vacío"), menuShown.join(" | "));
+  check(
+    "the menu offers the repositories",
+    menuShown.some((s) => s.includes("Desde GitHub")),
+    menuShown.join(" | "),
+  );
+
+  // The empty space is what the plus does today: a new space, on the machine
+  // that was asked for.
+  const emptyClick = CLICKS[menuClicks];
+  emptyClick({}, cx);
+  check(
+    "the empty space is a new space",
+    calls.run.some((c) => c.name === "space.new" && c.args.machine === "desktop"),
+    JSON.stringify(calls.run),
+  );
+
+  // The repositories are the other verb: the dialog, with the machine the
+  // menu was opened for.
+  const reposClick = CLICKS[menuClicks + 1];
+  reposClick({}, cx);
+  const pickerDialog = calls.overlays[calls.overlays.length - 1];
+  check("the repositories open a dialog", !!pickerDialog && pickerDialog.mod === "herdr-repos", JSON.stringify(calls.overlays));
+  check(
+    "the dialog carries the machine",
+    !!pickerDialog && !!pickerDialog.props && pickerDialog.props.machine === "desktop",
+    JSON.stringify(pickerDialog && pickerDialog.props),
+  );
+
+  // The list itself.
+  overlayProps = { mode: "list", machine: null, overlay: "ov4" };
+  const listBefore = TEXT.length;
+  const picker = new Repos({});
+  picker.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  let listError = null;
+  try {
+    picker.render(cx);
+  } catch (err) {
+    listError = err;
+  }
+  const listShown = TEXT.slice(listBefore);
+  check("the list renders without throwing", !listError, listError ? String(listError.message) : "");
+  check(
+    "the list is read with gh",
+    calls.exec.some(
+      (c) => c.command === "gh" && (c.args ?? []).includes("repo") && (c.args ?? []).includes("list"),
+    ),
+    JSON.stringify(calls.exec.map((c) => [c.command, c.args])),
+  );
+  check(
+    "the list shows the repositories",
+    listShown.includes("sanctuary") && listShown.includes("obsidian-vault"),
+    listShown.join(" | ").slice(0, 200),
+  );
+  check("the list shows the language", listShown.includes("Shell"), listShown.join(" | ").slice(0, 200));
+  check(
+    "the newest repository comes first",
+    listShown.indexOf("sanctuary") < listShown.indexOf("obsidian-vault"),
+    listShown.join(" | ").slice(0, 200),
+  );
+
+  // The search filters the list by name.
+  picker.search.set_value("obsidian");
+  const filterBefore = TEXT.length;
+  picker.render(cx);
+  const filtered = TEXT.slice(filterBefore);
+  check(
+    "the search filters the list",
+    filtered.includes("obsidian-vault") && !filtered.includes("sanctuary"),
+    filtered.join(" | ").slice(0, 200),
+  );
+
+  // When gh cannot answer, the picker says it in a sentence.
+  ghFails = true;
+  overlayProps = { mode: "list", overlay: "ov5" };
+  const failBefore = TEXT.length;
+  const failing = new Repos({});
+  failing.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    failing.render(cx);
+  } catch (err) {
+    listError = listError ?? err;
+  }
+  const failed = TEXT.slice(failBefore);
+  check(
+    "a silent gh is said in a sentence",
+    failed.some((s) => s.includes("gh")) && failed.some((s) => s.includes("autenticado")),
+    failed.join(" | ").slice(0, 200),
+  );
+  ghFails = false;
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

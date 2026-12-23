@@ -14,7 +14,7 @@ cannot drift apart.
 
 ## The mods
 
-Ten mods, each with a recipe: a brief another agent could build the mod from,
+Twelve mods, each with a recipe: a brief another agent could build the mod from,
 and a screenshot of what it looks like. The recipes are the point — they say
 what the mod shows, how it behaves, what it is built from, what trips you up
 when you build it, and how you know it works.
@@ -31,6 +31,8 @@ when you build it, and how you know it works.
 | [`herdr-panel`](../plugins/pungitore-herdr/mods/herdr-panel) | The popup that picks the theme, the one that shows the plan's usage, and the one that lists the lessons waiting for a decision | [recipe](../plugins/pungitore-herdr/mods/herdr-panel/RECIPE.md) |
 | [`pungitore-panel`](../plugins/pungitore-herdr/mods/pungitore-panel) | The to-do panel: the shown space's repository to-dos, mirrored from its `TODO.md`, and the quick to-dos typed by hand | [recipe](../plugins/pungitore-herdr/mods/pungitore-panel/RECIPE.md) |
 | [`pungitore-confirm`](../plugins/pungitore-herdr/mods/pungitore-confirm) | The dialog a to-do opens: the message can be changed before it goes out, and the session it starts is sandboxed | [recipe](../plugins/pungitore-herdr/mods/pungitore-confirm/RECIPE.md) |
+| [`herdr-models`](../plugins/pungitore-herdr/mods/herdr-models) | The Modelos panel: the model profiles, what a session costs, and the two ways to use one | [recipe](../plugins/pungitore-herdr/mods/herdr-models/RECIPE.md) |
+| [`herdr-repos`](../plugins/pungitore-herdr/mods/herdr-repos) | The Repository Picker: the person's own GitHub repositories, and the space one of them becomes | [recipe](../plugins/pungitore-herdr/mods/herdr-repos/RECIPE.md) |
 
 Five of them — `herdr-agents`, `herdr-menu`, `herdr-pane`, `herdr-spaces` and
 `herdr-tabs` — are modified copies of mods Herdr ships, and each says so in
