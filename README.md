@@ -65,6 +65,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   ├── server/
 │   │   │   ├── index.js              # the MCP server — zero dependencies
 │   │   │   ├── herdr.js              # the JSON-RPC client for `hc connect`
+│   │   │   ├── repos.js              # the repositories, and the space one of them becomes
 │   │   ├── commands/                 # status.md, start.md, install-setup.md
 │   │   ├── mods/                     # the twelve Herdr mods (deployed to ~/.config/herdr-app/mods/)
 │   │   │   ├── herdr-dock/           # the sidebar dock: theme, plan usage, notes
@@ -76,7 +77,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── herdr-menu/           # a copy of Herdr's menu mod
 │   │   │   ├── herdr-agents/         # a copy of Herdr's agents mod
 │   │   │   ├── herdr-models/        # the Modelos panel: the model profiles
-│   │   │   ├── herdr-repos/         # the Repository Picker: the person's repositories
+│   │   │   ├── herdr-repos/         # the Repository Picker: the person's repositories, and place.sh
 │   │   │   ├── pungitore-panel/      # the panel on the right
 │   │   │   └── pungitore-confirm/    # the dialog a to-do opens before it is sent
 │   │   ├── workspace/                # the rest of the setup
@@ -84,7 +85,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── themes/               # tron-blue.json, tron-orange.json
 │   │   │   ├── keys.json             # the key bindings
 │   │   │   └── settings.json         # the personal settings
-│   │   └── scripts/                  # install-setup.sh, test-mod.mjs
+│   │   └── scripts/                  # install-setup.sh, test-mod.mjs, test-repos.mjs, test-sandbox.mjs
 │   └── pungitore-learning/
 │       ├── .claude-plugin/plugin.json
 │       ├── commands/                 # status.md, curate.md
@@ -97,7 +98,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 37 decision records
+│   ├── adr/                          # 38 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
@@ -299,7 +300,7 @@ Three pieces, each usable on its own:
 
 **The MCP server** (`server/index.js`) speaks MCP over stdio and forwards to Herdr's
 JSON-RPC core (`hc connect`). It uses nothing outside Node's standard library, so the
-plugin installs without a build step. Six tools:
+plugin installs without a build step. Seven tools:
 
 | Tool | What it does |
 |---|---|
@@ -307,6 +308,7 @@ plugin installs without a build step. Six tools:
 | `herdr_read` | What a session is showing right now |
 | `herdr_send` | Types into a session as if a person had, and presses Enter |
 | `herdr_start` | Starts a session and makes a task its first message, in a checkout of its own |
+| `herdr_repo` | The person's own GitHub repositories, and the space one of them becomes |
 | `herdr_doc_get` | Reads Herdr's shared document |
 | `herdr_doc_set` | Writes it, versioned |
 

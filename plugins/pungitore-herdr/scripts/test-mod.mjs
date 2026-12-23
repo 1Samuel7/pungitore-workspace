@@ -112,6 +112,10 @@ const GH_LIST = JSON.stringify([
 // says when it cannot.
 let ghFails = false;
 
+// What the shared script answers when it cannot do its work: the test makes
+// it say "there is no gh here" to see what the picker says about that.
+let placeFails = null;
+
 // Whether the other machine is there. The test takes it away to see what the
 // picker says when it is not.
 let desktopAway = false;
@@ -188,6 +192,28 @@ const theme = {
   popover: "#111", background: "#000",
 };
 
+
+// Where the mock machine says a repository is: the checkout it already had in
+// its projects root, the checkout an open space stands in, the clone it would
+// make, or the folder that is taken by something else.
+//
+// The mock machine holds sanctuary and pungitore-workspace in its projects
+// root; obsidian-vault is not there yet.
+function placeOutput(repo, options, folders = []) {
+  const name = String(repo ?? "").split("/").pop();
+  const root = options?.on ? "/home/marcos/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
+  // The projects root comes first: it is the one the repository belongs to.
+  if (name === "sanctuary") return `folder\t${root}/sanctuary\n`;
+  if (name === "pungitore-workspace") return `folder\t${root}/PungitoreWorkspace\n`;
+  if (String(name).toLowerCase() === "investme") return `taken\t${root}/${name}\n`;
+  // It is not in the projects root: an open space that stands in the
+  // checkout is the checkout.
+  for (const f of folders) {
+    if (f.endsWith(`/${name}`) || f.includes(`/${name}/`)) return `folder\t${f}\n`;
+  }
+  return `folder\t${root}/${name}\n`;
+}
+
 const mockHerdr = {
   spaces: () => spaces,
   // The machines Herdr knows: this computer and the desktop.
@@ -254,6 +280,13 @@ const mockHerdr = {
       };
     }
     if (command === "bash") {
+      // The shared script that says where a repository is. The sandbox
+      // script, run by its text, is the other one.
+      if ((args ?? []).some((a) => String(a).includes("place.sh"))) {
+        const folders = (args ?? []).slice(2).filter((a) => String(a).startsWith("/"));
+        if (placeFails) return { code: 0, stdout: `error\t${placeFails}\n`, stderr: "" };
+        return { code: 0, stdout: placeOutput(args?.[1], options, folders), stderr: "" };
+      }
       // The sandbox script, run by its text: the flags it prints are the
       // ones the session runs with.
       return {
@@ -261,6 +294,15 @@ const mockHerdr = {
         stdout: "--worktree\nfirst-to-do\n--settings\n{\"sandbox\":{\"enabled\":true}}\n",
         stderr: "",
       };
+    }
+    if (command === "sh") {
+      // The same script on another machine: its own home, its own projects.
+      if ((args ?? []).some((a) => String(a).includes("place.sh"))) {
+        const folders = (args ?? []).slice(4).filter((a) => String(a).startsWith("/"));
+        if (placeFails) return { code: 0, stdout: `error\t${placeFails}\n`, stderr: "" };
+        return { code: 0, stdout: placeOutput(args?.[3], options, folders), stderr: "" };
+      }
+      return { code: 0, stdout: "", stderr: "" };
     }
     if (command === "tail") {
       // The tail of a session's transcript: the last line that names a model
@@ -366,7 +408,12 @@ const mockBase = {
         on: (name, handler) => {
           (handlers[name] ??= []).push(handler);
         },
-        focus: () => {},
+        focus: () => {
+          // A mod that lets the keyboard into its field is only testable if
+          // the focus is remembered.
+          state.focused = true;
+        },
+        focused: false,
         _value: options.value ?? "",
       };
       return state;
@@ -537,7 +584,7 @@ try {
       after: (ms, handler) => setTimeout(() => handler(cx), ms ?? 0),
     },
     notify: () => {},
-    focus_handle: () => ({}),
+    focus_handle: () => ({ focus: () => {} }),
     // The Herdr panel starts its reads with a spawn, and a click stops the
     // click from carrying on to whatever is behind it.
     spawn: (fn) => {
@@ -848,6 +895,8 @@ try {
   // open it.
   console.log("repository picker mod");
 
+  // The menu shows no list, so it spends nothing to read one.
+  const ghBefore = calls.exec.filter((c) => c.command === "gh").length;
   overlayProps = { mode: "menu", machine: "desktop", overlay: "ov3" };
   const menuBefore = TEXT.length;
   const menuClicks = CLICKS.length;
@@ -868,6 +917,11 @@ try {
     "the menu offers the repositories",
     menuShown.some((s) => s.includes("Desde GitHub")),
     menuShown.join(" | "),
+  );
+  check(
+    "the menu spends nothing to read the list",
+    calls.exec.filter((c) => c.command === "gh").length === ghBefore,
+    JSON.stringify(calls.exec.filter((c) => c.command === "gh").map((c) => c.args)),
   );
 
   // The empty space is what the plus does today: a new space, on the machine
@@ -892,6 +946,20 @@ try {
     JSON.stringify(pickerDialog && pickerDialog.props),
   );
 
+  // The header's plus says no machine at all: the space is born where the
+  // work is happening, as it did before the picker.
+  overlayProps = { mode: "menu", overlay: "ov3b" };
+  const headerClicks = CLICKS.length;
+  const header = new Repos({});
+  header.init(undefined, cx);
+  header.render(cx);
+  CLICKS[headerClicks]({}, cx);
+  check(
+    "the header's plus makes the space where the work is",
+    calls.run.some((c) => c.name === "space.new" && !("machine" in c.args)),
+    JSON.stringify(calls.run),
+  );
+
   // The list itself.
   overlayProps = { mode: "list", machine: null, overlay: "ov4" };
   const listBefore = TEXT.length;
@@ -907,6 +975,11 @@ try {
   }
   const listShown = TEXT.slice(listBefore);
   check("the list renders without throwing", !listError, listError ? String(listError.message) : "");
+  check(
+    "the search box takes the keyboard",
+    picker.search.focused === true,
+    JSON.stringify(picker.search.focused),
+  );
   check(
     "the list is read with gh",
     calls.exec.some(
@@ -991,21 +1064,22 @@ try {
     calls.run.some((c) => c.name === "space.new" && c.args.name === "sanctuary"),
     JSON.stringify(calls.run),
   );
-  check("nothing is cloned when the machine has it", calls.clones.length === 0, JSON.stringify(calls.clones));
+  check(
+    "the script is not asked to clone what is already there",
+    !calls.run.some((c) => c.name === "space.new" && c.args.folder && !c.args.folder.includes("sanctuary")),
+    JSON.stringify(calls.run),
+  );
   check("the dialog closes once the space is made", calls.closed.includes("ov6"), JSON.stringify(calls.closed));
 
   // The second repository is not on this machine: it is cloned there.
   click(1, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   check(
-    "the repository is cloned when the machine does not have it",
-    calls.clones.length === 1 && calls.clones[0].includes("1Samuel7/obsidian-vault"),
-    JSON.stringify(calls.clones),
-  );
-  check(
-    "the clone lands in the projects root",
-    calls.clones[0]?.at(-1) === "/home/u/Downloads/PROJECTS/obsidian-vault",
-    JSON.stringify(calls.clones),
+    "the script is asked with the owner and the name",
+    calls.exec.some(
+      (c) => (c.args ?? []).some((a) => String(a).includes("place.sh")) && c.args.includes("1Samuel7/obsidian-vault"),
+    ),
+    JSON.stringify(calls.exec.map((c) => [c.command, c.args])),
   );
   check(
     "the space points at the clone",
@@ -1051,8 +1125,8 @@ try {
   const taken = TEXT.slice(takenBefore);
   check(
     "a folder that is not the repository is not cloned over",
-    calls.clones.length === 1,
-    JSON.stringify(calls.clones),
+    !calls.run.some((c) => c.name === "space.new" && c.args.name === "InvestMe"),
+    JSON.stringify(calls.run),
   );
   check(
     "the folder that is taken is said in a sentence",
@@ -1082,6 +1156,68 @@ try {
     calls.run.filter((c) => c.name === "space.new" && c.args.name === "pungitore-workspace").length === made,
     JSON.stringify(calls.run),
   );
+
+  // The script is asked with the folders the open spaces stand in: a
+  // repository that is open somewhere is opened again, and not cloned a
+  // second time (ADR-0042).
+  check(
+    "the script is asked with the folders of the open spaces",
+    calls.exec.some(
+      (c) =>
+        (c.args ?? []).some((a) => String(a).includes("place.sh")) &&
+        (c.args ?? []).includes("/other"),
+    ),
+    JSON.stringify(calls.exec.map((c) => c.args)),
+  );
+
+  // A space that stands inside the checkout is about that repository: it is
+  // brought to the front, and nothing is cloned.
+  spaces.push({
+    id: "s5",
+    name: "obsidian-vault",
+    folder: "/home/u/Downloads/PROJECTS/obsidian-vault/src",
+    machine: null,
+    active: false,
+    tabs: [],
+  });
+  const madeVault = calls.run.filter((c) => c.name === "space.new" && c.args.name === "obsidian-vault").length;
+  click(1, false)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "a space that stands in the checkout is brought to the front",
+    calls.run.some((c) => c.name === "space.select" && c.args.id === "s5"),
+    JSON.stringify(calls.run),
+  );
+  check(
+    "and the repository is not cloned a second time",
+    calls.run.filter((c) => c.name === "space.new" && c.args.name === "obsidian-vault").length === madeVault,
+    JSON.stringify(calls.run),
+  );
+
+  // Two clicks at once open the repository once.
+  const placed = calls.exec.filter((c) => (c.args ?? []).some((a) => String(a).includes("place.sh"))).length;
+  click(3, false)({}, cx);
+  click(3, false)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "two clicks open the repository once",
+    calls.exec.filter((c) => (c.args ?? []).some((a) => String(a).includes("place.sh"))).length === placed + 1,
+    JSON.stringify(calls.exec.map((c) => c.args)),
+  );
+
+  // A machine without gh says so, in a sentence.
+  placeFails = "missing-gh";
+  const noGhBefore = TEXT.length;
+  click(0, false)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  opener.render(cx);
+  const noGh = TEXT.slice(noGhBefore);
+  check(
+    "a machine without gh is said in a sentence",
+    noGh.some((s) => s.includes("gh")) && noGh.some((s) => s.includes("esa máquina")),
+    noGh.join(" | ").slice(0, 200),
+  );
+  placeFails = null;
 
   // The machines the space can be born on.
   console.log("the machine of the space");

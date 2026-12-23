@@ -17,11 +17,15 @@ const isPinned = (id) => (shared(PINNED) ?? []).includes(id);
 // The two ways a space is born: an empty one, and one made of a repository
 // of the person's own. The plus offers both, and remembers the machine the
 // person was on (ADR-0039).
+//
+// No machine at all means the header's plus: the space is born where the
+// work is happening, as it did before. A machine's own plus says that
+// machine, and this computer is said as null.
 function openReposMenu(machine) {
   openOverlay({
     mod: "herdr-repos",
     kind: "popup",
-    props: { mode: "menu", machine: machine ?? null },
+    props: { mode: "menu", ...(machine === undefined ? {} : { machine: machine ?? null }) },
     width: 260,
   });
 }
@@ -889,7 +893,7 @@ export default class Spaces extends View {
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click((_e, cx) => { cx.stop_propagation(); openReposMenu(null); }).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+          .on_click((_e, cx) => { cx.stop_propagation(); openReposMenu(undefined); }).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
