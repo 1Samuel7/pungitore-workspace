@@ -17,7 +17,11 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
 - **The dialog.** A window 560×430, on `theme().popover`, padded 14px:
   - a head with "Repos" in 15px semibold `theme().foreground`, and "Esc para
     cerrar" in 11px `theme().dim`;
-  - a search box (`Input`) with a count of the repositories at its right, in
+  - a row of machine pills: this computer — "Este equipo" — and every machine
+    Herdr knows, each 23px tall, rounded 5px, on `theme().solid` when it is
+    the chosen one and `theme().chrome` when it is not. A machine that is not
+    there is drawn in `theme().dim`;
+- a search box (`Input`) with a count of the repositories at its right, in
     10.5px `theme().dim`;
   - one row per repository, on `theme().hover` under the pointer: the name in
     12.5px `theme().foreground`, then the language, whether it is private or
@@ -51,6 +55,12 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     corre `gh auth login`."
   - anything else: "No se pudo leer la lista de repositorios."
   A stack is not an answer to "why is the list empty".
+- **The machines.** The dialog offers this computer and the machines Herdr
+  knows (`machines()`), and the space is born on the chosen one. The default
+  is the machine the dialog was opened for, or the machine of the space in
+  front. A machine whose layout is `unavailable` is drawn dimmed, and opening
+  a repository there is refused in a sentence: "Esa máquina no está
+  conectada."
 - **Opening a repository.** The verb on each row makes a space of it:
   - **Where it is.** One script runs on the machine that will hold the space.
     It prints the root of the projects (`~/Downloads/PROJECTS`), every
@@ -71,6 +81,17 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     repository, the folder it lives in and the machine it lives on. The
     dialog closes as soon as the space is made (ADR-0039). The space wears no
     colour of its own (ADR-0041).
+  - **With a session.** The second verb makes the space with its session in
+    it: `space.new {name, folder, machine, tab: "Claude", argv: ["claude"]}`.
+    `space.new` takes the name of its first tab and the agent it runs, so
+    one call is enough — there is no need to know the id of a space that has
+    just been made. The session is not sandboxed and has no worktree: the
+    sandbox belongs to a session that carries a to-do (ADR-0031), and this one
+    carries none.
+  - **The space that is already open.** A repository whose space is already
+    open is not given a second one: the space that is there is brought to the
+    front with `space.select {id}`, and with a session the tab is opened in
+    it.
   - **When it cannot be done**, the dialog says it in a sentence and no space
     is made: the machine could not be reached ("No se pudo hablar con esa
     máquina."), the repository could not be cloned ("No se pudo clonar
@@ -87,10 +108,14 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   list and the `+` beside a machine open the menu instead of making a space
   directly (ADR-0039). The helper is `openReposMenu(machine)`.
 - **`herdr` functions it calls.** `props()`, `theme()`, `closeOverlay()`,
-  `openOverlay()`, `run()`, `exec()`, `checking()`.
-- **Commands it runs.** `space.new {name, folder, machine}`; through `exec`,
-  `gh repo list --json …`, `gh repo clone <owner>/<name> <path>`, and one
-  `sh -c` that scans the projects root of the machine.
+  `openOverlay()`, `run()`, `exec()`, `checking()`, `spaces()`, `machines()`,
+  `focused()`.
+- **Commands it runs.** `space.new {name, folder, machine}` and
+  `space.new {name, folder, machine, tab, argv}`, `space.select {id}`,
+  `tab.new {name, space, folder, argv}`; through `exec`, `gh repo list
+  --json …`, `gh repo clone <owner>/<name> <path>`, and one `sh -c` that
+  scans the projects root of the machine — with `{on: machine}` when that
+  machine is not this one.
 - **Its own pseudo-commands** — none.
 
 **Watch out:**
@@ -99,8 +124,9 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   already has on both machines. A token of our own would be a second truth
   about who the person is (ADR-0038).
 - **`gh` is asked on the machine that runs Herdr.** The list of the
-  destination machine is the fallback, and it is not here yet: it belongs to
-  the ticket that opens a repository on another machine.
+  destination machine is the fallback, and it is only asked when this machine
+  cannot answer (ADR-0038). The list is the same on both machines: they are
+  authenticated as the same account.
 - **The mod runs `gh` for real.** `checking()` is true while `herdr-app
   check` loads the mod, and the read is skipped there, so the check does not
   read the machine.
@@ -135,12 +161,11 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   Projects Root and makes the space there.
 - A folder with the name of the repository that is not a checkout of it is not
   cloned over, and the dialog says why.
+- *Con sesión* makes the space with a Claude Code session in it, and a
+  repository whose space is already open brings that space to the front.
+- The dialog offers the other machine, and a repository opened there is
+  cloned and made there.
 
 **Not yet:**
 
-- The second verb, *Abrir con sesión*: a space with a Claude Code session in
-  it. And a repository whose space is already open brings that space to the
-  front instead of making a second one.
-- The machine selector: the picker works on the machine it was opened on, or
-  on the one whose `+` opened it.
 - The bridge tool, so that an agent can open a repository itself.

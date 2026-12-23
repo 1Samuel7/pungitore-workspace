@@ -15,7 +15,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { props, theme, closeOverlay, openOverlay, run, exec, checking } from "herdr";
+import { props, theme, closeOverlay, openOverlay, run, exec, checking, spaces, machines, focused } from "herdr";
 
 // The list, as `gh` answers it: the name, whether it is private, the
 // language and the last push. The last push is what the list is ordered by.
@@ -35,6 +35,7 @@ const FAILURES = {
 
 // What went wrong while opening one, said the same way.
 const OPEN_FAILURES = {
+  away: "Esa máquina no está conectada.",
   machine: "No se pudo hablar con esa máquina.",
   scan: "No se pudo saber dónde está el repositorio.",
   taken: (repo) => `La carpeta de ${repo.name} ya existe y no es un checkout de ese repositorio.`,
@@ -86,11 +87,13 @@ exit 0
 `;
 }
 
-// The list of the repositories, or the reason there is none.
-async function readRepos() {
+// The list of the repositories, or the reason there is none. It is asked of
+// the machine that runs Herdr, and of the destination machine when that one
+// cannot answer (ADR-0038).
+async function readRepos(machine) {
   let result = null;
   try {
-    result = await exec("gh", GH_ARGS, { timeout: 30000 });
+    result = await exec("gh", GH_ARGS, machine ? { on: machine, timeout: 30000 } : { timeout: 30000 });
   } catch (err) {
     const text = String(err?.message ?? err ?? "");
     return { error: /enoent|not found|no such file/i.test(text) ? "missing" : "failed" };
@@ -132,7 +135,10 @@ export default class Repos extends View {
     this.handle = cx.focus_handle();
     const p = props() ?? {};
     this.mode = p.mode ?? "list";
-    this.machine = p.machine ?? null;
+    // The machine the picker was opened for. The menu knows it; the space in
+    // front knows it too, and it is the default (ADR-0038, ADR-0040).
+    this.origin = p.machine ?? null;
+    this.machine = p.machine === undefined ? this.frontMachine() : this.origin || null;
     this.search = InputState.new({ placeholder: "Buscar un repositorio…" });
     this.search.on("change", (_e, cx) => cx.notify());
     this.repos = [];
@@ -150,11 +156,42 @@ export default class Repos extends View {
   }
 
   async load(cx) {
-    const answer = await readRepos();
+    let answer = await readRepos(null);
+    // This machine could not answer: the machine that will hold the space
+    // may know the list.
+    if (answer.error && this.machine) {
+      const other = await readRepos(this.machine);
+      if (!other.error) answer = other;
+    }
     this.repos = answer.list ?? [];
     this.failure = answer.error ?? null;
     this.loading = false;
     cx.notify();
+  }
+
+  // The machine of the space in front: where the work is happening now.
+  frontMachine() {
+    const here = focused()?.space ?? null;
+    const space = spaces().find((s) => s.id === here) ?? spaces().find((s) => s.active);
+    return space?.machine ?? null;
+  }
+
+  // Whether a machine can be asked at all.
+  stateOf(machine) {
+    if (!machine) return "ready";
+    const found = machines().find((m) => m.name === machine);
+    return found ? found.layout : "unavailable";
+  }
+
+  // Choose the machine the space will live on.
+  pick(name, cx) {
+    if (this.machine === name) return;
+    this.machine = name;
+    this.error = null;
+    cx.notify();
+    // The list is the person's own and it is the same on every machine: it
+    // is only asked again when this machine could not answer.
+    if (this.failure) this.load(cx);
   }
 
   // Where the repository is, or where it will be: the checkout the machine
@@ -203,12 +240,27 @@ export default class Repos extends View {
     return { folder: target };
   }
 
-  // Open a repository as a space, on the machine that will hold it.
-  async open(repo, cx) {
+  // The space that already holds this repository, if there is one. A second
+  // space for a repository that is already open is a space nobody wanted.
+  existing(folder, machine) {
+    const want = machine ?? null;
+    return spaces().find((s) => (s.machine ?? null) === want && s.folder === folder) ?? null;
+  }
+
+  // Open a repository as a space, on the machine that will hold it. With a
+  // session, the space is born with one: `space.new` takes the name of its
+  // first tab and the agent it runs.
+  async open(repo, cx, withSession) {
     this.opening = repo.name;
     this.error = null;
     cx.notify();
     const machine = this.machine ?? null;
+    if (this.stateOf(machine) === "unavailable") {
+      this.opening = null;
+      this.error = OPEN_FAILURES.away;
+      cx.notify();
+      return;
+    }
     const where = await this.place(repo, machine);
     this.opening = null;
     if (where.error) {
@@ -217,7 +269,23 @@ export default class Repos extends View {
       cx.notify();
       return;
     }
-    run("space.new", { name: repo.name, folder: where.folder, machine: machine ?? "" });
+    const open = this.existing(where.folder, machine);
+    if (open) {
+      if (withSession) {
+        run("tab.new", { name: "Claude", space: open.id, folder: where.folder, argv: ["claude"] });
+      } else {
+        run("space.select", { id: open.id });
+      }
+      cx.notify();
+      closeOverlay(props().overlay);
+      return;
+    }
+    const made = { name: repo.name, folder: where.folder, machine: machine ?? "" };
+    if (withSession) {
+      made.tab = "Claude";
+      made.argv = ["claude"];
+    }
+    run("space.new", made);
     cx.notify();
     closeOverlay(props().overlay);
   }
@@ -260,7 +328,7 @@ export default class Repos extends View {
       .border_color(t.border)
       .child(
         item("repo-empty", "Espacio vacío", "un espacio sin repositorio", () => {
-          run("space.new", { machine: this.machine ?? "" });
+          run("space.new", { machine: this.origin ?? "" });
           closeOverlay(props().overlay);
         }),
       )
@@ -270,7 +338,7 @@ export default class Repos extends View {
           openOverlay({
             mod: "herdr-repos",
             kind: "dialog",
-            props: { mode: "list", machine: this.machine },
+            props: { mode: "list", machine: this.origin ?? "" },
             width: 560,
             height: 430,
           });
@@ -279,28 +347,29 @@ export default class Repos extends View {
   }
 
   // One repository: its name, its language, whether it is private, the day it
-  // was last pushed, and the verb that opens it.
+  // was last pushed, and the two verbs that open it.
   row(t, repo) {
     const busy = this.opening === repo.name;
-    const verb = h_flex()
-      .id(`repo-open-${repo.name}`)
-      .px(8)
-      .h(23)
-      .flex_none()
-      .items_center()
-      .rounded(5)
-      .border_1()
-      .border_color(t.border)
-      .bg(busy ? t.chrome : t.solid)
-      .text_size(11)
-      .text_color(busy ? t.muted : t.solid_foreground)
-      .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        if (busy) return;
-        this.open(repo, cx);
-      })
-      .child(busy ? "Abriendo…" : "Abrir");
+    const verb = (id, label, primary, action) =>
+      h_flex()
+        .id(id)
+        .px(8)
+        .h(23)
+        .flex_none()
+        .items_center()
+        .rounded(5)
+        .border_1()
+        .border_color(t.border)
+        .bg(primary && !busy ? t.solid : t.chrome)
+        .text_size(11)
+        .text_color(primary && !busy ? t.solid_foreground : t.muted)
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (busy) return;
+          action(cx);
+        })
+        .child(busy ? "Abriendo…" : label);
 
     return h_flex()
       .id(`repo-${repo.name}`)
@@ -314,7 +383,40 @@ export default class Repos extends View {
       .child(div().flex_none().text_size(10.5).text_color(t.dim).child(repo.language ?? "—"))
       .child(div().flex_none().text_size(10.5).text_color(t.dim).child(repo.visibility))
       .child(div().flex_none().text_size(10.5).text_color(t.dim).child(sayDate(repo.pushedAt)))
-      .child(verb);
+      .child(verb(`repo-open-${repo.name}`, "Abrir", true, (cx) => this.open(repo, cx, false)))
+      .child(
+        verb(`repo-session-${repo.name}`, "Con sesión", false, (cx) => this.open(repo, cx, true)),
+      );
+  }
+
+  // The machines the space can be born on: this computer and the ones Herdr
+  // knows.
+  machineRow(t) {
+    const pill = (name, label, available) =>
+      h_flex()
+        .id(`machine-${name ?? "local"}`)
+        .px(8)
+        .h(23)
+        .flex_none()
+        .items_center()
+        .rounded(5)
+        .border_1()
+        .border_color(t.border)
+        .bg(this.machine === name ? t.solid : t.chrome)
+        .text_size(11)
+        .text_color(this.machine === name ? t.solid_foreground : available ? t.muted : t.dim)
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.pick(name, cx);
+        })
+        .child(label);
+    return h_flex()
+      .gap(6)
+      .items_center()
+      .children(
+        machines().map((m) => pill(m.name ?? null, m.name ?? "Este equipo", m.layout !== "unavailable")),
+      );
   }
 
   // The list of the repositories, with a search box over it.
@@ -356,6 +458,7 @@ export default class Repos extends View {
           .child(div().flex_1())
           .child(div().text_size(11).text_color(t.dim).child("Esc para cerrar")),
       )
+      .child(this.machineRow(t))
       .child(
         h_flex()
           .gap(8)

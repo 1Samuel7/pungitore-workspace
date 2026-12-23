@@ -112,6 +112,10 @@ const GH_LIST = JSON.stringify([
 // says when it cannot.
 let ghFails = false;
 
+// Whether the other machine is there. The test takes it away to see what the
+// picker says when it is not.
+let desktopAway = false;
+
 // The space the window is showing. Its folder is where its *next* terminal
 // starts, and it is not where the work is: the terminal sits in /repo/src,
 // and the repository's TODO.md is at /repo.
@@ -186,6 +190,11 @@ const theme = {
 
 const mockHerdr = {
   spaces: () => spaces,
+  // The machines Herdr knows: this computer and the desktop.
+  machines: () => [
+    { name: null, layout: "ready" },
+    { name: "desktop", layout: desktopAway ? "unavailable" : "ready" },
+  ],
   agents: () => agents,
   panes: () => panes,
   terminals: () => terminals,
@@ -290,15 +299,17 @@ const mockHerdr = {
       // one of them in a folder that is not named after it.
       const script = String(args?.[1] ?? "");
       const asked = /\[\s*-e\s*"\$root\/([A-Za-z0-9._-]+)"\s*\]/.exec(script)?.[1] ?? "";
-      const lines = ["root\t/home/u/Downloads/PROJECTS"];
+      // Another machine has another home, and its own projects.
+      const away = options?.on ? "/home/marcos/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
+      const lines = [`root\t${away}`];
       if (asked === "sanctuary") {
-        lines.push("repo\t/home/u/Downloads/PROJECTS/sanctuary\thttps://github.com/1Samuel7/sanctuary.git");
+        lines.push(`repo\t${away}/sanctuary\thttps://github.com/1Samuel7/sanctuary.git`);
       }
       if (asked === "pungitore-workspace") {
-        lines.push("repo\t/home/u/Downloads/PROJECTS/PungitoreWorkspace\thttps://github.com/1Samuel7/pungitore-workspace.git");
+        lines.push(`repo\t${away}/PungitoreWorkspace\thttps://github.com/1Samuel7/pungitore-workspace.git`);
       }
       if (asked.toLowerCase() === "investme") {
-        lines.push(`taken\t/home/u/Downloads/PROJECTS/${asked}`);
+        lines.push(`taken\t${away}/${asked}`);
       }
       return { code: 0, stdout: lines.join("\n") + "\n", stderr: "" };
     }
@@ -947,23 +958,23 @@ try {
   ghFails = false;
 
   // Opening a repository: the checkout the machine already has is opened,
-  // the missing one is cloned into the Projects Root, and a folder that is
-  // something else is not cloned over.
+  // the missing one is cloned into the Projects Root, a folder that is
+  // something else is not cloned over, and the space that is already open is
+  // brought to the front.
   console.log("opening a repository");
   overlayProps = { mode: "list", machine: null, overlay: "ov6" };
-  const openClicks = CLICKS.length;
   const opener = new Repos({});
   opener.init(undefined, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  try {
-    opener.render(cx);
-  } catch (err) {
-    listError = listError ?? err;
-  }
-  check("the rows carry a verb", opener.repos.length === 4, `${opener.repos.length} repositories`);
+  check("the rows carry the repositories", opener.repos.length === 4, `${opener.repos.length} repositories`);
+
+  // Every row installs two verbs, in the order they are drawn.
+  const base = CLICKS.length;
+  opener.render(cx);
+  const click = (row, session) => CLICKS[base + row * 2 + (session ? 1 : 0)];
 
   // The newest repository, and the one this machine has a checkout of.
-  CLICKS[openClicks]({}, cx);
+  click(0, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   check(
     "the space is made where the checkout is",
@@ -979,7 +990,7 @@ try {
   check("the dialog closes once the space is made", calls.closed.includes("ov6"), JSON.stringify(calls.closed));
 
   // The second repository is not on this machine: it is cloned there.
-  CLICKS[openClicks + 1]({}, cx);
+  click(1, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   check(
     "the repository is cloned when the machine does not have it",
@@ -999,9 +1010,24 @@ try {
     JSON.stringify(calls.run),
   );
 
+  // The second verb: the space is born with a session in it.
+  click(0, true)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the space is born with a session",
+    calls.run.some(
+      (c) =>
+        c.name === "space.new" &&
+        c.args.tab === "Claude" &&
+        Array.isArray(c.args.argv) &&
+        c.args.argv.includes("claude"),
+    ),
+    JSON.stringify(calls.run),
+  );
+
   // The checkout that is not named after the repository is found by its
   // remote, not by the name of its folder.
-  CLICKS[openClicks + 2]({}, cx);
+  click(2, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   check(
     "the checkout is found by its remote",
@@ -1014,20 +1040,96 @@ try {
   // The folder is there and it is not this repository: nothing is cloned over
   // it, and the person is told why.
   const takenBefore = TEXT.length;
-  CLICKS[openClicks + 3]({}, cx);
+  click(3, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  try {
-    opener.render(cx);
-  } catch (err) {
-    listError = listError ?? err;
-  }
+  opener.render(cx);
   const taken = TEXT.slice(takenBefore);
-  check("a folder that is not the repository is not cloned over", calls.clones.length === 1, JSON.stringify(calls.clones));
+  check(
+    "a folder that is not the repository is not cloned over",
+    calls.clones.length === 1,
+    JSON.stringify(calls.clones),
+  );
   check(
     "the folder that is taken is said in a sentence",
     taken.some((s) => s.includes("ya existe")),
     taken.join(" | ").slice(0, 200),
   );
+
+  // The space that is already open is brought to the front, not duplicated.
+  spaces.push({
+    id: "s3",
+    name: "pungitore-workspace",
+    folder: "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
+    machine: null,
+    active: false,
+    tabs: [],
+  });
+  const made = calls.run.filter((c) => c.name === "space.new" && c.args.name === "pungitore-workspace").length;
+  click(2, false)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the space that is already open is brought to the front",
+    calls.run.some((c) => c.name === "space.select" && c.args.id === "s3"),
+    JSON.stringify(calls.run),
+  );
+  check(
+    "and no second space is made",
+    calls.run.filter((c) => c.name === "space.new" && c.args.name === "pungitore-workspace").length === made,
+    JSON.stringify(calls.run),
+  );
+
+  // The machines the space can be born on.
+  console.log("the machine of the space");
+  overlayProps = { mode: "list", machine: null, overlay: "ov7" };
+  const elsewhere = new Repos({});
+  elsewhere.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const machineBefore = TEXT.length;
+  const machineClicks = CLICKS.length;
+  elsewhere.render(cx);
+  const machineShown = TEXT.slice(machineBefore);
+  check("the dialog offers this computer", machineShown.includes("Este equipo"), machineShown.join(" | "));
+  check("the dialog offers the other machine", machineShown.includes("desktop"), machineShown.join(" | "));
+
+  // The pills are the last two handlers of this render: the rows are built
+  // before the chain that holds them is.
+  const pillDesktop = CLICKS[CLICKS.length - 1];
+  pillDesktop({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check("the machine is chosen", elsewhere.machine === "desktop", String(elsewhere.machine));
+
+  // Opening a repository now happens there.
+  CLICKS[machineClicks]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the machine is asked where the repository is",
+    calls.exec.some((c) => c.command === "sh" && c.options?.on === "desktop"),
+    JSON.stringify(calls.exec.map((c) => [c.command, c.options])),
+  );
+  check(
+    "the space is made on the other machine",
+    calls.run.some(
+      (c) =>
+        c.name === "space.new" &&
+        c.args.machine === "desktop" &&
+        c.args.folder === "/home/marcos/Downloads/PROJECTS/sanctuary",
+    ),
+    JSON.stringify(calls.run),
+  );
+
+  // A machine that is not there is said in a sentence, and nothing is tried.
+  desktopAway = true;
+  const awayBefore = TEXT.length;
+  CLICKS[machineClicks]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  elsewhere.render(cx);
+  const away = TEXT.slice(awayBefore);
+  check(
+    "a machine that is not there is said in a sentence",
+    away.some((s) => s.includes("no está conectada")),
+    away.join(" | ").slice(0, 200),
+  );
+  desktopAway = false;
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
