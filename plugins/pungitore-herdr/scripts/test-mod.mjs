@@ -921,6 +921,11 @@ try {
   );
   check("the list shows the language", listShown.includes("Shell"), listShown.join(" | ").slice(0, 200));
   check(
+    "the date is said in Spanish",
+    listShown.some((s) => /\d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/.test(s)),
+    listShown.join(" | ").slice(0, 200),
+  );
+  check(
     "the newest repository comes first",
     listShown.indexOf("sanctuary") < listShown.indexOf("obsidian-vault"),
     listShown.join(" | ").slice(0, 200),

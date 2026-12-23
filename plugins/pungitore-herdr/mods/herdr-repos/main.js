@@ -122,12 +122,17 @@ async function readRepos(machine) {
   return { list };
 }
 
+// The months, as they are said here. The date is written by hand: the
+// runtime of the app does not carry every locale, and `toLocaleDateString`
+// answered with the American format whatever the locale asked for.
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
 // The day a repository was last pushed, said the short way.
 function sayDate(iso) {
   if (!iso) return "";
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
-  return at.toLocaleDateString("es", { day: "numeric", month: "short" });
+  return `${at.getDate()} ${MONTHS[at.getMonth()]}`;
 }
 
 export default class Repos extends View {
