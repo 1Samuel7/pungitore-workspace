@@ -51,7 +51,7 @@ offers two ways to use one.
   focused terminal, the way a person would type them, and posts a notification
   saying what was set. A session already in conversation keeps it: only its model
   and its effort change. The context window follows on its own — Claude Code
-  reads one window per model out of `~/.claude/settings.json` (ADR-0031).
+  reads one window per model out of `~/.claude/settings.json` (ADR-0037).
   - The text goes out through herdr-core, which waits for a quiet moment before
     it types, so each command is left 1.2s and 1.5s to land before the next one
     goes and before the panel looks at the screen.
@@ -123,7 +123,7 @@ offers two ways to use one.
   passes `--autocompact`, which wins over the setting; a session opened from
   the panel uses the profile's window. A session opened any other way uses the
   window Claude Code reads for that model out of `~/.claude/settings.json`
-  (ADR-0031). The two can differ, and the profile is the one the person chose.
+  (ADR-0037). The two can differ, and the profile is the one the person chose.
 - **"Cambiar aquí" types into whatever has the focus.** It types `/model` and
   `/effort`, which are Claude Code's own commands; in a plain shell they are
   just text. It waits between the two, because herdr-core types only in a quiet

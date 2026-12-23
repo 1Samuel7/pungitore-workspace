@@ -15,7 +15,7 @@
 //   * change the session in front — /model and /effort typed into the focused
 //     terminal, so a session already in conversation keeps it and changes its
 //     mind. The window follows the model on its own: ~/.claude/settings.json
-//     holds one window per model (ADR-0031).
+//     holds one window per model (ADR-0037).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
