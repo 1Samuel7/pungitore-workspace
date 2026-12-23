@@ -96,7 +96,7 @@ function element(label) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [], writes: [] };
+const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [], writes: [], clones: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -105,6 +105,7 @@ const GH_LIST = JSON.stringify([
   { name: "sanctuary", visibility: "PRIVATE", primaryLanguage: { name: "Shell" }, pushedAt: "2026-12-23T02:45:58Z", url: "https://github.com/1Samuel7/sanctuary" },
   { name: "obsidian-vault", visibility: "PRIVATE", primaryLanguage: null, pushedAt: "2026-12-23T01:13:02Z", url: "https://github.com/1Samuel7/obsidian-vault" },
   { name: "pungitore-workspace", visibility: "PRIVATE", primaryLanguage: { name: "JavaScript" }, pushedAt: "2026-12-19T03:39:17Z", url: "https://github.com/1Samuel7/pungitore-workspace" },
+  { name: "InvestMe", visibility: "PRIVATE", primaryLanguage: { name: "HTML" }, pushedAt: "2026-12-14T12:42:59Z", url: "https://github.com/1Samuel7/InvestMe" },
 ]);
 
 // Whether gh can answer. The test makes it go quiet to see what the picker
@@ -272,11 +273,34 @@ const mockHerdr = {
       return { code: 0, stdout: "sess-1.jsonl\n", stderr: "" };
     }
     if (command === "gh") {
-      // The list of the person's own repositories.
+      // The list of the person's own repositories, or a clone of one.
+      if ((args ?? []).includes("clone")) {
+        calls.clones.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      }
       if (ghFails) {
         return { code: 1, stdout: "", stderr: "To get started with GitHub CLI, please run: gh auth login" };
       }
       return { code: 0, stdout: GH_LIST, stderr: "" };
+    }
+    if (command === "sh") {
+      // The scan of the projects root: the root, every checkout with its
+      // remote, and whether the folder a repository would land in is taken.
+      // The mock machine holds two of the three repositories of the list, and
+      // one of them in a folder that is not named after it.
+      const script = String(args?.[1] ?? "");
+      const asked = /\[\s*-e\s*"\$root\/([A-Za-z0-9._-]+)"\s*\]/.exec(script)?.[1] ?? "";
+      const lines = ["root\t/home/u/Downloads/PROJECTS"];
+      if (asked === "sanctuary") {
+        lines.push("repo\t/home/u/Downloads/PROJECTS/sanctuary\thttps://github.com/1Samuel7/sanctuary.git");
+      }
+      if (asked === "pungitore-workspace") {
+        lines.push("repo\t/home/u/Downloads/PROJECTS/PungitoreWorkspace\thttps://github.com/1Samuel7/pungitore-workspace.git");
+      }
+      if (asked.toLowerCase() === "investme") {
+        lines.push(`taken\t/home/u/Downloads/PROJECTS/${asked}`);
+      }
+      return { code: 0, stdout: lines.join("\n") + "\n", stderr: "" };
     }
     return { code: 1, stdout: "", stderr: "no such file" };
   },
@@ -921,6 +945,89 @@ try {
     failed.join(" | ").slice(0, 200),
   );
   ghFails = false;
+
+  // Opening a repository: the checkout the machine already has is opened,
+  // the missing one is cloned into the Projects Root, and a folder that is
+  // something else is not cloned over.
+  console.log("opening a repository");
+  overlayProps = { mode: "list", machine: null, overlay: "ov6" };
+  const openClicks = CLICKS.length;
+  const opener = new Repos({});
+  opener.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    opener.render(cx);
+  } catch (err) {
+    listError = listError ?? err;
+  }
+  check("the rows carry a verb", opener.repos.length === 4, `${opener.repos.length} repositories`);
+
+  // The newest repository, and the one this machine has a checkout of.
+  CLICKS[openClicks]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the space is made where the checkout is",
+    calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/sanctuary"),
+    JSON.stringify(calls.run),
+  );
+  check(
+    "the space is named after the repository",
+    calls.run.some((c) => c.name === "space.new" && c.args.name === "sanctuary"),
+    JSON.stringify(calls.run),
+  );
+  check("nothing is cloned when the machine has it", calls.clones.length === 0, JSON.stringify(calls.clones));
+  check("the dialog closes once the space is made", calls.closed.includes("ov6"), JSON.stringify(calls.closed));
+
+  // The second repository is not on this machine: it is cloned there.
+  CLICKS[openClicks + 1]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the repository is cloned when the machine does not have it",
+    calls.clones.length === 1 && calls.clones[0].includes("1Samuel7/obsidian-vault"),
+    JSON.stringify(calls.clones),
+  );
+  check(
+    "the clone lands in the projects root",
+    calls.clones[0]?.at(-1) === "/home/u/Downloads/PROJECTS/obsidian-vault",
+    JSON.stringify(calls.clones),
+  );
+  check(
+    "the space points at the clone",
+    calls.run.some(
+      (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/obsidian-vault",
+    ),
+    JSON.stringify(calls.run),
+  );
+
+  // The checkout that is not named after the repository is found by its
+  // remote, not by the name of its folder.
+  CLICKS[openClicks + 2]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the checkout is found by its remote",
+    calls.run.some(
+      (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
+    ),
+    JSON.stringify(calls.run),
+  );
+
+  // The folder is there and it is not this repository: nothing is cloned over
+  // it, and the person is told why.
+  const takenBefore = TEXT.length;
+  CLICKS[openClicks + 3]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    opener.render(cx);
+  } catch (err) {
+    listError = listError ?? err;
+  }
+  const taken = TEXT.slice(takenBefore);
+  check("a folder that is not the repository is not cloned over", calls.clones.length === 1, JSON.stringify(calls.clones));
+  check(
+    "the folder that is taken is said in a sentence",
+    taken.some((s) => s.includes("ya existe")),
+    taken.join(" | ").slice(0, 200),
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

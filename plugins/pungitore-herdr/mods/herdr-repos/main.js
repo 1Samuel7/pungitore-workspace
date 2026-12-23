@@ -1,8 +1,8 @@
 // The repository picker.
 //
 // The list of the person's own GitHub repositories, and the space one of them
-// becomes: cloned where it is missing, opened where it is not, on the
-// machine the person chooses.
+// becomes: the checkout the machine already has is opened, the missing one is
+// cloned into the Projects Root, and the space wears the repository's name.
 //
 // The list is read with `gh`, on the machine that runs Herdr, because that is
 // where the credential already is and both machines are authenticated as the
@@ -33,6 +33,59 @@ const FAILURES = {
   failed: "No se pudo leer la lista de repositorios.",
 };
 
+// What went wrong while opening one, said the same way.
+const OPEN_FAILURES = {
+  machine: "No se pudo hablar con esa máquina.",
+  scan: "No se pudo saber dónde está el repositorio.",
+  taken: (repo) => `La carpeta de ${repo.name} ya existe y no es un checkout de ese repositorio.`,
+  clone: (repo) => `No se pudo clonar ${repo.name}.`,
+};
+
+// The name a repository may be given in a folder: the letters, the digits,
+// the dot, the dash and the underscore. Nothing else, because the name goes
+// into a shell command.
+function safeName(name) {
+  const text = String(name ?? "").trim();
+  return /^[A-Za-z0-9._-]+$/.test(text) ? text : "";
+}
+
+// The name of a repository inside a remote URL: the last two segments of it,
+// whatever the form of the URL — https, ssh, or the scp-like one.
+function ownerAndName(url) {
+  const text = String(url ?? "").trim().replace(/\.git$/i, "");
+  const parts = text.split(/[/:]/).filter(Boolean);
+  if (parts.length < 2) return null;
+  return { owner: parts[parts.length - 2], name: parts[parts.length - 1] };
+}
+
+// The same name, said the way two URLs of one repository are compared.
+function remoteName(url) {
+  const pair = ownerAndName(url);
+  return pair ? `${pair.owner}/${pair.name}`.toLowerCase() : "";
+}
+
+// Where the repositories are on a machine, and which of them are checked out
+// there. The folder is not named after the repository — one machine holds
+// `pungitore-workspace` in a folder called `PungitoreWorkspace` — so the
+// checkout is found by its remote, not by the name of its folder (ADR-0040).
+//
+// One script answers all of it: the root of the projects, every checkout with
+// its remote, and whether the folder this repository would land in is taken.
+function scanScript(name) {
+  return `
+root="$HOME/Downloads/PROJECTS"
+printf 'root\\t%s\\n' "$root"
+for d in "$root"/*/; do
+  [ -d "$d" ] || continue
+  d="\${d%/}"
+  u=$(git -C "$d" remote get-url origin 2>/dev/null)
+  [ -n "$u" ] && printf 'repo\\t%s\\t%s\\n' "$d" "$u"
+done
+[ -e "$root/${name}" ] && printf 'taken\\t%s\\n' "$root/${name}"
+exit 0
+`;
+}
+
 // The list of the repositories, or the reason there is none.
 async function readRepos() {
   let result = null;
@@ -59,6 +112,7 @@ async function readRepos() {
       visibility: r.visibility === "PRIVATE" ? "privado" : "público",
       language: r.primaryLanguage?.name ?? null,
       pushedAt: r.pushedAt ?? null,
+      url: r.url ?? "",
     }))
     // The newest first: the work I did lately is the work I am looking for.
     .sort((a, b) => String(b.pushedAt ?? "").localeCompare(String(a.pushedAt ?? "")));
@@ -83,6 +137,8 @@ export default class Repos extends View {
     this.search.on("change", (_e, cx) => cx.notify());
     this.repos = [];
     this.failure = null;
+    this.opening = null;
+    this.error = null;
     this.loading = true;
     // Under `herdr-app check` the mod is loaded for real, and a `gh` call
     // there would read the machine instead of the mod.
@@ -99,6 +155,71 @@ export default class Repos extends View {
     this.failure = answer.error ?? null;
     this.loading = false;
     cx.notify();
+  }
+
+  // Where the repository is, or where it will be: the checkout the machine
+  // already has, or a clone of it in the Projects Root.
+  async place(repo, machine) {
+    const name = safeName(repo.name);
+    if (!name) return { error: "scan" };
+    const where = machine ? { on: machine, timeout: 60000 } : { timeout: 60000 };
+    let result = null;
+    try {
+      result = await exec("sh", ["-c", scanScript(name)], where);
+    } catch {
+      // The machine is away, or the shell could not be started.
+      return { error: "machine" };
+    }
+    let root = null;
+    let taken = null;
+    const checkouts = [];
+    for (const line of String(result.stdout ?? "").split("\n")) {
+      const [kind, ...rest] = line.split("\t");
+      if (kind === "root") root = rest.join("\t");
+      else if (kind === "taken") taken = rest.join("\t");
+      else if (kind === "repo") checkouts.push({ path: rest[0], url: rest[1] });
+    }
+    // The checkout of this repository, if this machine has one.
+    const wanted = remoteName(repo.url);
+    const found = checkouts.find((c) => remoteName(c.url) === wanted);
+    if (found) return { folder: found.path };
+    if (!root) return { error: "scan" };
+    const target = `${root}/${name}`;
+    // The folder is there and it is not this repository: a clone would fail.
+    if (taken) return { error: "taken", folder: target };
+    const pair = ownerAndName(repo.url);
+    if (!pair) return { error: "scan" };
+    let cloned = null;
+    try {
+      cloned = await exec(
+        "gh",
+        ["repo", "clone", `${pair.owner}/${pair.name}`, target],
+        machine ? { on: machine, timeout: 600000 } : { timeout: 600000 },
+      );
+    } catch {
+      return { error: "clone" };
+    }
+    if (cloned.code !== 0) return { error: "clone" };
+    return { folder: target };
+  }
+
+  // Open a repository as a space, on the machine that will hold it.
+  async open(repo, cx) {
+    this.opening = repo.name;
+    this.error = null;
+    cx.notify();
+    const machine = this.machine ?? null;
+    const where = await this.place(repo, machine);
+    this.opening = null;
+    if (where.error) {
+      const said = OPEN_FAILURES[where.error];
+      this.error = typeof said === "function" ? said(repo) : said;
+      cx.notify();
+      return;
+    }
+    run("space.new", { name: repo.name, folder: where.folder, machine: machine ?? "" });
+    cx.notify();
+    closeOverlay(props().overlay);
   }
 
   // The two verbs of the sidebar's plus: an empty space, as today, and a
@@ -157,9 +278,30 @@ export default class Repos extends View {
       );
   }
 
-  // One repository: its name, its language, whether it is private and when
-  // it was last pushed.
+  // One repository: its name, its language, whether it is private, the day it
+  // was last pushed, and the verb that opens it.
   row(t, repo) {
+    const busy = this.opening === repo.name;
+    const verb = h_flex()
+      .id(`repo-open-${repo.name}`)
+      .px(8)
+      .h(23)
+      .flex_none()
+      .items_center()
+      .rounded(5)
+      .border_1()
+      .border_color(t.border)
+      .bg(busy ? t.chrome : t.solid)
+      .text_size(11)
+      .text_color(busy ? t.muted : t.solid_foreground)
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (busy) return;
+        this.open(repo, cx);
+      })
+      .child(busy ? "Abriendo…" : "Abrir");
+
     return h_flex()
       .id(`repo-${repo.name}`)
       .px(9)
@@ -171,7 +313,8 @@ export default class Repos extends View {
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(repo.name))
       .child(div().flex_none().text_size(10.5).text_color(t.dim).child(repo.language ?? "—"))
       .child(div().flex_none().text_size(10.5).text_color(t.dim).child(repo.visibility))
-      .child(div().flex_none().text_size(10.5).text_color(t.dim).child(sayDate(repo.pushedAt)));
+      .child(div().flex_none().text_size(10.5).text_color(t.dim).child(sayDate(repo.pushedAt)))
+      .child(verb);
   }
 
   // The list of the repositories, with a search box over it.
@@ -233,6 +376,16 @@ export default class Repos extends View {
               .text_size(10.5)
               .text_color(t.dim)
               .child(this.repos.length === 1 ? "1 repositorio" : `${this.repos.length} repositorios`),
+          ),
+      )
+      .when(
+        this.error,
+        (el) =>
+          el.child(
+            div()
+              .text_size(11.5)
+              .text_color(t.blocked)
+              .child(this.error),
           ),
       )
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().gap(2).children(body));

@@ -21,7 +21,10 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     10.5px `theme().dim`;
   - one row per repository, on `theme().hover` under the pointer: the name in
     12.5px `theme().foreground`, then the language, whether it is private or
-    public and the day it was last pushed, each in 10.5px `theme().dim`.
+    public and the day it was last pushed, each in 10.5px `theme().dim`, and
+    at the right end the verb **Abrir** — a pill 23px tall, rounded 5px, on
+    `theme().solid` with `theme().solid_foreground`. While the repository is
+    being opened the pill reads "Abriendo…" and is on `theme().chrome`.
 
 **How it behaves:**
 
@@ -48,6 +51,30 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     corre `gh auth login`."
   - anything else: "No se pudo leer la lista de repositorios."
   A stack is not an answer to "why is the list empty".
+- **Opening a repository.** The verb on each row makes a space of it:
+  - **Where it is.** One script runs on the machine that will hold the space.
+    It prints the root of the projects (`~/Downloads/PROJECTS`), every
+    checkout there with its remote, and whether the folder the repository
+    would land in is taken.
+  - **The checkout that is already there.** The folder is not named after the
+    repository — one machine holds `pungitore-workspace` in a folder called
+    `PungitoreWorkspace` — so the checkout is found by its remote: the last
+    two segments of the URL, whatever the form of it (https, ssh, or the
+    scp-like one). The space is made there (ADR-0040).
+  - **The repository that is missing.** It is cloned into the Projects Root
+    with `gh repo clone <owner>/<name> <path>`, on the machine that will hold
+    the space, with that machine's own credentials.
+  - **The folder that is taken.** A folder with the name of the repository
+    that is not a checkout of it is not cloned over. The dialog says so:
+    "La carpeta de <name> ya existe y no es un checkout de ese repositorio."
+  - **The space.** `space.new {name, folder, machine}`: the name of the
+    repository, the folder it lives in and the machine it lives on. The
+    dialog closes as soon as the space is made (ADR-0039). The space wears no
+    colour of its own (ADR-0041).
+  - **When it cannot be done**, the dialog says it in a sentence and no space
+    is made: the machine could not be reached ("No se pudo hablar con esa
+    máquina."), the repository could not be cloned ("No se pudo clonar
+    <name>."), or the place of the repository could not be found.
 - **Nothing is spent by looking.** The list is one call to `gh`; no session
   is started and no token is spent by reading it.
 
@@ -61,8 +88,9 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   directly (ADR-0039). The helper is `openReposMenu(machine)`.
 - **`herdr` functions it calls.** `props()`, `theme()`, `closeOverlay()`,
   `openOverlay()`, `run()`, `exec()`, `checking()`.
-- **Commands it runs.** `space.new {machine}`; `gh repo list --json …` through
-  `exec`.
+- **Commands it runs.** `space.new {name, folder, machine}`; through `exec`,
+  `gh repo list --json …`, `gh repo clone <owner>/<name> <path>`, and one
+  `sh -c` that scans the projects root of the machine.
 - **Its own pseudo-commands** — none.
 
 **Watch out:**
@@ -79,6 +107,15 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
 - **The sidebar's `+` opens a popup, not a space.** The space it used to
   make is one of the two rows of that popup. Nothing is lost, but the click
   now opens a menu.
+- **The Projects Root is `~/Downloads/PROJECTS`, written in the script.** The
+  plugin's own `projectsRoot` option is not read by the mod: the option
+  belongs to the plugin's settings, and the mod reads the machine, not the
+  plugin. A person who moves their projects has to move the root in the
+  script too.
+- **A clone is a real clone.** It writes to the machine that will hold the
+  space, with that machine's credentials, and it takes as long as the
+  repository is big. The verb reads "Abriendo…" while it runs, and the
+  person can wait.
 
 **Done when:**
 
@@ -91,10 +128,19 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   first.
 - The search box narrows the list by name.
 - With `gh` gone or unauthenticated, the dialog says it in a sentence.
+- *Abrir* on a repository this machine has a checkout of makes a space in that
+  checkout — found by its remote, even when the folder is not named after the
+  repository — and the space is named after the repository.
+- *Abrir* on a repository this machine does not have clones it into the
+  Projects Root and makes the space there.
+- A folder with the name of the repository that is not a checkout of it is not
+  cloned over, and the dialog says why.
 
 **Not yet:**
 
-- Choosing a repository does not open anything yet. That is the next ticket:
-  the checkout that the machine already has is opened, the missing one is
-  cloned into the Projects Root, and the space is made with the repository's
-  name (ADR-0040, ADR-0041).
+- The second verb, *Abrir con sesión*: a space with a Claude Code session in
+  it. And a repository whose space is already open brings that space to the
+  front instead of making a second one.
+- The machine selector: the picker works on the machine it was opened on, or
+  on the one whose `+` opened it.
+- The bridge tool, so that an agent can open a repository itself.
