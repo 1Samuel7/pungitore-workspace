@@ -187,7 +187,59 @@ const REPOS = {
     common: "/home/u/Downloads/PROJECTS/obsidian-vault/.git",
     remote: "https://github.com/1Samuel7/obsidian-vault.git",
   },
+  // A checkout whose Look File is the project's own. The space works in a
+  // folder inside it: the Look File is at the root of the checkout.
+  "/repo-look/src": {
+    top: "/repo-look",
+    common: "/repo-look/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A worktree of that checkout, on a branch that carries another Look
+  // File: its own root, the repository's .git.
+  "/repo-look-branch/src": {
+    top: "/repo-look-branch",
+    common: "/repo-look/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout whose Look File cannot be parsed.
+  "/repo-broken": {
+    top: "/repo-broken",
+    common: "/repo-broken/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout whose Look File cannot be read.
+  "/repo-unreadable": {
+    top: "/repo-unreadable",
+    common: "/repo-unreadable/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout with no Look File at all.
+  "/repo-plain": {
+    top: "/repo-plain",
+    common: "/repo-plain/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout on the other machine.
+  "/home/marcos/PROJECTS/sanctuary": {
+    top: "/home/marcos/PROJECTS/sanctuary",
+    common: "/home/marcos/PROJECTS/sanctuary/.git",
+    remote: "https://github.com/1Samuel7/sanctuary.git",
+  },
 };
+
+// The Look File of a project: `.pungitore/look.json` at the root of the
+// checkout, holding the colour and the icon the project wears. A root
+// that is not in here has no Look File.
+const LOOKS = {
+  "/repo-look/.pungitore/look.json": '{"color":"#c060d8","icon":"🚀"}',
+  "/repo-look-branch/.pungitore/look.json": '{"color":"#5b8def","icon":"svg:server"}',
+  // A file that cannot be parsed.
+  "/repo-broken/.pungitore/look.json": '{"color":"#c060d8", "icon":',
+  "/home/marcos/PROJECTS/sanctuary/.pungitore/look.json": '{"color":"#d9649a","icon":"🌊"}',
+};
+
+// The Look Files that cannot be read: the cat fails on them.
+const UNREADABLE = new Set(["/repo-unreadable/.pungitore/look.json"]);
 
 // The layout tree, as the app hands it over: the pane's frame and where its
 // header sits.
@@ -327,6 +379,19 @@ const mockHerdr = {
         return { code: 0, stdout: "0\t0\n", stderr: "" };
       }
       return { code: 1, stdout: "", stderr: "unknown git command" };
+    }
+    if (command === "cat") {
+      // The Look File of a project. A file that is not there, or one that
+      // cannot be read, says so the way the shell does.
+      const path = (args ?? [])[0];
+      if (UNREADABLE.has(path)) {
+        return { code: 1, stdout: "", stderr: `cat: ${path}: Permission denied` };
+      }
+      const content = LOOKS[path];
+      if (content === undefined) {
+        return { code: 1, stdout: "", stderr: `cat: ${path}: No such file or directory` };
+      }
+      return { code: 0, stdout: content, stderr: "" };
     }
     if (command === "grep") {
       // The Learning Loop publishes one marker per staging file.
@@ -1369,6 +1434,35 @@ try {
     active: false, tabs: [],
   });
 
+  // Six more places for the Look File to be answered about: a checkout that
+  // has one, a worktree on a branch that carries another one, a checkout
+  // whose Look File is broken, one whose Look File cannot be read, one with
+  // no Look File at all, and one that lives on the other machine.
+  spaces.push({
+    id: "s8", name: "look", folder: "/repo-look/src", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s9", name: "plain", folder: "/repo-plain", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s10", name: "broken", folder: "/repo-broken", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s11", name: "unreadable", folder: "/repo-unreadable", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s12", name: "branch", folder: "/repo-look-branch/src", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s13", name: "sanctuary", folder: "/home/marcos/PROJECTS/sanctuary", machine: "desktop",
+    active: false, tabs: [],
+  });
+
   const sidebarModule = await loadModule("herdr-spaces");
   const sidebar = new sidebarModule.default({});
   sidebar.init(undefined, cx);
@@ -1465,6 +1559,126 @@ try {
     "the space is still listed by its own name",
     listed.includes("PungitorePlugin"),
     listed.join(" | ").slice(0, 200),
+  );
+
+  // The Look File: the file at the root of the checkout that holds the
+  // colour and the icon the project wears. It travels with the project
+  // because it is committed with it.
+  console.log("the look file");
+
+  const publishedIcons = calls.writes.filter((w) => w.key === "herdr.spaceIcons").pop()?.value ?? {};
+  const readLook = calls.exec.filter((c) => c.command === "cat");
+
+  // The file is a plain file, and its shape is asserted directly: a colour
+  // and an icon, either of which may be missing.
+  const lookOf = sidebarModule.lookOf;
+  const both = lookOf('{"color":"#e2564a","icon":"🚀"}');
+  check("a Look File holds the colour and the icon", both?.color === "#e2564a" && both?.icon === "🚀", JSON.stringify(both));
+  check(
+    "either of them may be missing",
+    lookOf('{"color":"#e2564a"}')?.icon === null && lookOf('{"icon":"🚀"}')?.color === null,
+    JSON.stringify([lookOf('{"color":"#e2564a"}'), lookOf('{"icon":"🚀"}')]),
+  );
+  check("a colour that is not a hex holds nothing", lookOf('{"color":"red"}') === null);
+  check("a file that is not JSON holds nothing", lookOf("{") === null);
+
+  // A project with a Look File wears the colour the file holds.
+  check(
+    "a project with a Look File wears the colour the file holds",
+    published.s8 === "#c060d8",
+    JSON.stringify(published),
+  );
+  check(
+    "the derived colour is not used when the file holds one",
+    published.s8 !== colour("obsidian-vault"),
+    `${published.s8} and ${colour("obsidian-vault")}`,
+  );
+  check(
+    "the Look File is read at the root of the checkout",
+    readLook.some((c) => (c.args ?? []).includes("/repo-look/.pungitore/look.json")),
+    JSON.stringify(readLook.map((c) => c.args)),
+  );
+  check(
+    "the Look File is not read in the folder the space works in",
+    !readLook.some((c) => (c.args ?? []).includes("/repo-look/src/.pungitore/look.json")),
+    JSON.stringify(readLook.map((c) => c.args)),
+  );
+
+  // The icon travels in the same file, in the key the mods already read.
+  check(
+    "the Look File's icon is published in the key the mods read",
+    publishedIcons.s8 === "🚀",
+    JSON.stringify(publishedIcons),
+  );
+  check(
+    "the row wears the icon of the file",
+    listed.includes("🚀"),
+    listed.join(" | ").slice(0, 200),
+  );
+
+  // A project with no Look File wears the derived colour.
+  check(
+    "a project with no Look File wears the derived colour",
+    published.s9 === colour("obsidian-vault"),
+    JSON.stringify(published),
+  );
+
+  // A Look File that cannot be parsed, and one that cannot be read, wear
+  // the derived colour too: a bad file never leaves a space without one.
+  check(
+    "a Look File that cannot be parsed wears the derived colour",
+    published.s10 === colour("obsidian-vault"),
+    JSON.stringify(published),
+  );
+  check(
+    "a Look File that cannot be read wears the derived colour",
+    published.s11 === colour("obsidian-vault"),
+    JSON.stringify(published),
+  );
+  check(
+    "a Look File that is broken leaves no icon behind",
+    !publishedIcons.s10 && !publishedIcons.s11,
+    JSON.stringify(publishedIcons),
+  );
+
+  // The Look File is read at the root of the checkout, so a worktree
+  // carries the file of the branch it is on.
+  check(
+    "a worktree carries the Look File of its branch",
+    published.s12 === "#5b8def",
+    JSON.stringify(published),
+  );
+  check(
+    "the branch's Look File is not the checkout's",
+    published.s12 !== published.s8,
+    JSON.stringify(published),
+  );
+  check(
+    "the branch's icon is published too",
+    publishedIcons.s12 === "svg:server",
+    JSON.stringify(publishedIcons),
+  );
+  check(
+    "a branch without a Look File falls back to the derived colour",
+    published.s6 === colour("pungitore-workspace"),
+    JSON.stringify(published),
+  );
+
+  // A space on another machine has its Look File read there.
+  check(
+    "the Look File is read on the machine the space lives on",
+    readLook.some((c) => c.options?.on === "desktop"),
+    JSON.stringify(readLook.map((c) => [c.args, c.options])),
+  );
+  check(
+    "a space on another machine wears the colour of its Look File",
+    published.s13 === "#d9649a",
+    JSON.stringify(published),
+  );
+  check(
+    "a space on another machine wears the icon of its Look File",
+    publishedIcons.s13 === "🌊",
+    JSON.stringify(publishedIcons),
   );
 
   // The tabs and the pane header draw the same colour, out of the same key.
