@@ -39,6 +39,18 @@ to-do in it is quoted exactly as the file has it:
 
     `PROJECT` · "<the next to-do, verbatim>" · `<to-do tool> --project <path> done "<the to-do>"`
 
+A `LINK: A => B` line in the project's block names two of its open to-dos that
+need each other — a constellation (ADR-0051). When the project's next to-do is
+linked to other open to-dos the script printed, put those linked to-dos right
+under that project's line, indented with `↳`, in file order, each with its own
+command:
+
+    ↳ "<the linked to-do, verbatim>" · `<to-do tool> --project <path> done "<the linked to-do>"`
+
+The project still takes its one place in the five: recency ranks the projects,
+and the links only group the work inside a project (ADR-0053). A link to a
+to-do that is not one of the project's printed open items is not shown.
+
 Then two short lines:
 
 - **Behind these** — the projects that hold a to-do file but are older than
@@ -70,6 +82,7 @@ Only through the to-do tool, and only on the user's word:
 
     <to-do tool> --project <path> add "<what remains>"
     <to-do tool> --project <path> top "<what remains>"
+    <to-do tool> --project <path> link "<a>" "<b>"
 
 `top` promotes an item to the front of the open ones. The tool is the only
 sanctioned writer of a to-do file; a to-do file written by hand is a Hard Rule
@@ -78,7 +91,8 @@ violation, and the panel's mirror of it goes stale.
 ## Seeding
 
 A project with no to-do file has nothing to seed it with. Gather the evidence
-and let the user decide:
+and let the user decide, one project at a time, starting with the most recently
+touched untracked project — the first one named under **No to-do file**:
 
     <seed script> <path>
 

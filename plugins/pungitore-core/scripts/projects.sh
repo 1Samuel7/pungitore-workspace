@@ -100,12 +100,51 @@ for dir in "$root"/*/; do
   open=0
   finished=0
   items=""
+  links=""
   if [ -n "$todo" ]; then
     open="$(grep -cE '^[[:space:]]*[-*][[:space:]]+\[ \]' "$todo" 2>/dev/null || true)"
     finished="$(grep -cE '^[[:space:]]*[-*][[:space:]]+\[xX]' "$todo" 2>/dev/null || true)"
     items="$(grep -E '^[[:space:]]*[-*][[:space:]]+\[ \]' "$todo" 2>/dev/null \
       | head -3 \
       | sed -E 's/^[[:space:]]*[-*][[:space:]]+\[ \][[:space:]]*//' || true)"
+    # The links between open to-dos: an indented arrow line under the item it
+    # belongs to (the to-do tool writes them; ADR-0051). Undirected: the same
+    # edge is reported once, whichever side carries the arrow.
+    links="$(awk '
+      function item_text(line) {
+        s = line
+        sub(/^[[:space:]]*[-*][[:space:]]+\[[ xX]\][[:space:]]+/, "", s)
+        sub(/[[:space:]]+$/, "", s)
+        return s
+      }
+      {
+        if ($0 ~ /^[[:space:]]*[-*][[:space:]]+\[ \][[:space:]]+/) {
+          cur = item_text($0)
+          open[cur] = 1
+          next
+        }
+        if ($0 ~ /^[[:space:]]*[-*][[:space:]]+\[[xX]\][[:space:]]+/) { cur = ""; next }
+        if ($0 ~ /^[[:space:]]+→[[:space:]]+/ && cur != "") {
+          target = $0
+          sub(/^[[:space:]]+→[[:space:]]+/, "", target)
+          sub(/[[:space:]]+$/, "", target)
+          from[++k] = cur
+          to[k] = target
+          next
+        }
+        if ($0 !~ /^[[:space:]]*$/) cur = ""
+      }
+      END {
+        for (i = 1; i <= k; i++) {
+          a = from[i]; b = to[i]
+          if (!(a in open) || !(b in open) || a == b) continue
+          if ((a SUBSEP b) in seen) continue
+          seen[a SUBSEP b] = 1
+          seen[b SUBSEP a] = 1
+          print a " => " b
+        }
+      }
+    ' "$todo" 2>/dev/null || true)"
   fi
   open="${open:-0}"
   finished="${finished:-0}"
@@ -121,6 +160,9 @@ for dir in "$root"/*/; do
     while IFS= read -r item; do
       [ -n "$item" ] && echo "TODO: $item"
     done <<< "$items"
+    while IFS= read -r link; do
+      [ -n "$link" ] && echo "LINK: $link"
+    done <<< "$links"
   } > "$tmp/block.$total"
 
   printf '%s\t%s\t%s\n' "$activity" "$name" "$total" >> "$index"
