@@ -137,6 +137,7 @@ export default class Look extends View {
     this.file = null; // its text, null when the project has none
     this.error = null; // a sentence about what went wrong
     this.busy = false; // while the file is written
+    this.queued = null; // the choice that came while the file was written
     this.committing = false; // while the commit is made
     // `herdr-app check` runs init() for real: nothing is asked of git there.
     if (checking()) return;
@@ -187,6 +188,13 @@ export default class Look extends View {
   // the meantime is not written over.
   async writeLook(next, cx) {
     if (!this.root || this.machine) return;
+    // A choice that comes while the file is being written waits for it: the
+    // write in flight was compared against a file that has already moved, so
+    // the choice that came after it is the one the person means.
+    if (this.busy) {
+      this.queued = next;
+      return;
+    }
     const path = `${this.root}/${LOOK_FILE}`;
     const text = JSON.stringify(next, null, 2) + "\n";
     this.busy = true;
@@ -203,6 +211,11 @@ export default class Look extends View {
       this.error = `The Look File could not be written: ${String(e?.message ?? e)}`;
     }
     this.busy = false;
+    // The choice that came while the file was written is made now, against
+    // the file that write left.
+    const queued = this.queued;
+    this.queued = null;
+    if (queued) this.writeLook(queued, cx);
     cx.notify();
   }
 

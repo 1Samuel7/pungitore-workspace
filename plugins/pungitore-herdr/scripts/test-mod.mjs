@@ -61,6 +61,13 @@ function handlerFor(id, from = 0) {
   return null;
 }
 
+// The handler of the last render that had one: the ids are the same in
+// every render of a dialog, so the first match belongs to an older one.
+function handlerForLast(id) {
+  for (let i = CLICKS.length - 1; i >= 0; i--) if (CLICK_IDS[i] === id) return CLICKS[i];
+  return null;
+}
+
 // An element: callable to continue the chain, and readable for its methods.
 // Anything else is the mistake this test exists to catch.
 function element(label) {
@@ -2148,6 +2155,33 @@ try {
     "the Look File of a space on this computer is read here",
     calls.readOn.includes(null),
     JSON.stringify(calls.readOn),
+  );
+
+  // Two clicks in a row, on two different colours: the second arrives while
+  // the first write is still in flight, so the file it is compared against
+  // has already moved. The second click must not be refused with a sentence
+  // about a file that changed under the hand — and the colour that was
+  // clicked last must be the one that is left.
+  overlayProps = { space: "s1", overlay: "ov-race" };
+  const race = new lookModule.default({});
+  race.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  race.render(cx);
+  const raceBefore = TEXT.length;
+  handlerForLast("swatch-3fae6a")?.({}, cx);
+  handlerForLast("swatch-e2564a")?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  race.render(cx);
+  const raceText = TEXT.slice(raceBefore);
+  check(
+    "two clicks in a row are not an error",
+    !raceText.some((s) => s.includes("could not be written")),
+    raceText.join(" | ").slice(0, 200),
+  );
+  check(
+    "and the colour that was clicked last is the one that is left",
+    JSON.parse(calls.files.filter((w) => w.path === "/repo/.pungitore/look.json").pop()?.text ?? "{}").color === "#e2564a",
+    JSON.stringify(calls.files.slice(-3).map((w) => w.text)),
   );
 } finally {
   rmSync(root, { recursive: true, force: true });
