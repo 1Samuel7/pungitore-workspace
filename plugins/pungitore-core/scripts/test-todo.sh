@@ -144,6 +144,109 @@ else
   ok "remove deletes the item"
 fi
 
+# --- links -------------------------------------------------------------------
+# Two to-dos that need each other carry an indented arrow line under one of
+# them. The link is undirected, the line travels with its item, and edit and
+# remove keep the text of the targets true.
+DIR5="$WORK/five"
+mkdir -p "$DIR5"
+(cd "$DIR5" && bash "$TODO" add "Spec the map" >/dev/null)
+(cd "$DIR5" && bash "$TODO" add "Ticket one" >/dev/null)
+(cd "$DIR5" && bash "$TODO" add "Ticket two" >/dev/null)
+
+(cd "$DIR5" && bash "$TODO" link "Spec the map" "Ticket one" >/dev/null)
+if grep -qF -- "  → Ticket one" "$DIR5/TODO.md"; then
+  ok "link writes the arrow line under its item"
+else
+  bad "link writes the arrow line under its item" "got: $(cat "$DIR5/TODO.md")"
+fi
+link_lines="$(grep -c '  → Ticket one' "$DIR5/TODO.md")"
+(cd "$DIR5" && bash "$TODO" link "Spec the map" "Ticket one" >/dev/null 2>&1)
+after_lines="$(grep -c '  → Ticket one' "$DIR5/TODO.md")"
+if [ "$link_lines" = "1" ] && [ "$after_lines" = "1" ]; then
+  ok "linking the same pair twice writes one line"
+else
+  bad "linking the same pair twice writes one line" "got $after_lines"
+fi
+# The reverse direction is the same undirected edge.
+(cd "$DIR5" && bash "$TODO" link "Ticket one" "Spec the map" >/dev/null 2>&1)
+after_rev="$(grep -c '→ Spec the map' "$DIR5/TODO.md")"
+if [ "$after_rev" = "0" ]; then
+  ok "the link is undirected: the reverse direction adds nothing"
+else
+  bad "the link is undirected: the reverse direction adds nothing" "got $after_rev"
+fi
+
+(cd "$DIR5" && bash "$TODO" link "Spec the map" "Ticket two" >/dev/null)
+arrows="$(grep -c '  → ' "$DIR5/TODO.md")"
+if [ "$arrows" = "2" ]; then
+  ok "one item can link to more than one"
+else
+  bad "one item can link to more than one" "got $arrows arrows"
+fi
+
+(cd "$DIR5" && bash "$TODO" unlink "Spec the map" "Ticket two" >/dev/null)
+if ! grep -qF -- "→ Ticket two" "$DIR5/TODO.md" && grep -qF -- "→ Ticket one" "$DIR5/TODO.md"; then
+  ok "unlink removes only the named link"
+else
+  bad "unlink removes only the named link" "got: $(cat "$DIR5/TODO.md")"
+fi
+(cd "$DIR5" && bash "$TODO" unlink "Ticket one" "Spec the map" >/dev/null)
+if ! grep -qF -- "→ " "$DIR5/TODO.md"; then
+  ok "unlink finds the link from either end"
+else
+  bad "unlink finds the link from either end" "got: $(cat "$DIR5/TODO.md")"
+fi
+
+out="$(cd "$DIR5" && bash "$TODO" link "Spec the map" "nope" 2>&1)"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  ok "link refuses a to-do that is not there"
+else
+  bad "link refuses a to-do that is not there" "got: $out"
+fi
+out="$(cd "$DIR5" && bash "$TODO" link "Spec the map" "Spec the map" 2>&1)"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  ok "link refuses an item linked to itself"
+else
+  bad "link refuses an item linked to itself" "got: $out"
+fi
+
+# edit changes the text and every arrow that names it.
+(cd "$DIR5" && bash "$TODO" link "Spec the map" "Ticket one" >/dev/null)
+(cd "$DIR5" && bash "$TODO" edit "Ticket one" "Ticket 1" >/dev/null)
+if grep -qF -- "- [ ] Ticket 1" "$DIR5/TODO.md" && grep -qF -- "  → Ticket 1" "$DIR5/TODO.md"; then
+  ok "edit rewrites the item and the links that name it"
+else
+  bad "edit rewrites the item and the links that name it" "got: $(cat "$DIR5/TODO.md")"
+fi
+
+# top and bottom move the item together with its links.
+(cd "$DIR5" && bash "$TODO" bottom "Spec the map" >/dev/null)
+last_block="$(tail -3 "$DIR5/TODO.md" | tr '\n' '|')"
+if printf '%s' "$last_block" | grep -qF -- "- [ ] Spec the map|  → Ticket 1|"; then
+  ok "moving an item carries its links with it"
+else
+  bad "moving an item carries its links with it" "got: $last_block"
+fi
+
+# remove takes the item's own links and the links that point at it.
+(cd "$DIR5" && bash "$TODO" remove "Ticket 1" >/dev/null)
+if ! grep -qF -- "Ticket 1" "$DIR5/TODO.md"; then
+  ok "remove takes the links that point at the removed item"
+else
+  bad "remove takes the links that point at the removed item" "got: $(cat "$DIR5/TODO.md")"
+fi
+(cd "$DIR5" && bash "$TODO" link "Spec the map" "Ticket two" >/dev/null 2>&1)
+# Ticket two is still there; link Spec -> Ticket two, then remove Spec.
+(cd "$DIR5" && bash "$TODO" remove "Spec the map" >/dev/null)
+if ! grep -qF -- "→ " "$DIR5/TODO.md"; then
+  ok "remove takes the links the item carries"
+else
+  bad "remove takes the links the item carries" "got: $(cat "$DIR5/TODO.md")"
+fi
+
 # --- another project ---------------------------------------------------------
 DIR3="$WORK/three"
 mkdir -p "$DIR3"
