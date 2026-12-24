@@ -1,6 +1,6 @@
 {
   "name": "pungitore-core",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "description": "The guided development lifecycle: orientation commands, the to-do tool, the global rules and the four Hard Rules.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
@@ -17,10 +17,12 @@
     "./commands/start.md",
     "./commands/next.md",
     "./commands/status.md",
-    "./commands/hard-rules.md"
+    "./commands/hard-rules.md",
+    "./commands/what-now.md"
   ],
   "agents": [
-    "./agents/reviewer.md"
+    "./agents/reviewer.md",
+    "./agents/workspace-manager.md"
   ],
   "userConfig": {
     "verifyBeforeEnd": {
@@ -46,6 +48,11 @@
       "default": true,
       "title": "TODO.md only through the to-do tool",
       "description": "Editing TODO.md by hand is denied; the to-do tool writes it."
+    },
+    "projectsRoot": {
+      "type": "directory",
+      "title": "The root the Manager scans",
+      "description": "The folder whose immediate subfolders are the projects. Defaults to ~/Downloads/PROJECTS."
     }
   }
 }

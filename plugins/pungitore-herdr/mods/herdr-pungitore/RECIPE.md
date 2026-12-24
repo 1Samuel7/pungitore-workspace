@@ -17,7 +17,8 @@ a click writes the command into the terminal in front — **without sending it**
 - Each item is a chip 26px high: the short name on the left in 11.5px
   `theme().foreground`, the exact invocation on the right in 10px
   `theme().muted`, on a `theme().chrome` background with a hairline border.
-- The groups are: **Orientación** (the core plugin's three commands),
+- The groups are: **Orientación** (the core plugin's three orientation
+  commands and `what-now`, the Manager's answer across the projects),
   **El puente a Herdr** (the bridge's three commands), **Matt Pocock: el
   flujo** (the seven skills of the cycle) and **Matt Pocock: las
   herramientas** (the thirteen that stand on their own).
@@ -89,7 +90,8 @@ a click writes the command into the terminal in front — **without sending it**
   "none"` means the mod appears only where the layout puts it, here as the
   fifth child of the panel stack.
 - **The menu.** `mods/herdr-pungitore/menu.json`: the commands, the skills and
-  the tips, in four groups and two that are not shown yet.
+  the tips, in four groups and two that are not shown yet, including the
+  Manager's `what-now` command in the Orientación group.
 - **The tab strip.** `mods/herdr-tabs/main.js` draws the button: the `enabled`
   list now always carries "pungitore", the way it always carried "todos" and
   "models", and the button is `panelButton("pungitore", "Pungitore",

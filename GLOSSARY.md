@@ -102,6 +102,11 @@ One of `/start`, `/next` and `/status`, invoked to learn where the work stands a
 what to do next. Never injected automatically into a session.
 _Avoid_: dashboard, home
 
+**Manager**:
+The agent that answers what to work on, across every project, by reading their
+to-do files. It names the work; it does not do it.
+_Avoid_: orchestrator, dispatcher, scout
+
 **To-do Mirror**:
 Herdr's on-screen copy of the canonical `TODO.md` of the repository the shown
 space works in. The repository holds the truth; Herdr holds the view.
@@ -118,6 +123,16 @@ The one sanctioned way to change a repository's `TODO.md`. Editing the file by
 hand is a Hard Rule violation, because the tool is what keeps the To-do Mirror
 consistent with the truth.
 _Avoid_: todo script, checklist manager
+
+**To-do Priority**:
+The order of the items in a to-do file. The first open item is the one to do
+next, and an item is moved into place deliberately.
+_Avoid_: rank, position, importance
+
+**Untracked Project**:
+A project with no to-do file, so its outstanding work is held nowhere. It is
+named as untracked; it is never a project with nothing to do.
+_Avoid_: empty project, forgotten project, idle project
 
 **Sandboxed Session**:
 An agent session that works in a place of its own, kept apart from the rest of

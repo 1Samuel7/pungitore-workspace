@@ -4,7 +4,7 @@
     {
       "id": "orientacion",
       "title": "Orientación",
-      "note": "Los tres comandos de orientación: dónde está el trabajo y qué toca primero.",
+      "note": "Los tres comandos de orientación y el Manager: dónde está el trabajo, qué toca primero y qué hacer en todos los proyectos.",
       "items": [
         {
           "id": "core-start",
@@ -23,6 +23,12 @@
           "label": "status",
           "text": "/pungitore-core:status",
           "tip": "El estado: la rama, los to-dos, la etapa. Sin consejo."
+        },
+        {
+          "id": "core-what-now",
+          "label": "what-now",
+          "text": "/pungitore-core:what-now",
+          "tip": "Qué hacer ahora, en todos los proyectos, empezando por el más reciente."
         }
       ]
     },

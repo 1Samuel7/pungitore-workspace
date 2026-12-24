@@ -8,9 +8,11 @@ MiniMax plan and shows two meters — the 5-hour window and, when the plan has o
 each a 6px bar that runs from green through amber to red as the quota is used up, with the
 percentage, the time the window ends and the time left under it, plus a line of the times
 the credits last came back. The **Lessons** face lists the candidate lessons the Learning
-Loop is waiting for a decision on, and offers the Learning Loop's own command to list them
-again in more words. It shows one thing at a time: the face is chosen by the `panel`
-prop it is opened with.
+Loop is waiting for a decision on, and the decision is taken there: clicking a candidate
+opens it whole, and the card it sits on carries the fields the answer is given with — the
+name the lesson is filed under, the line that says when to read it, and the reason it is
+not a lesson — and the buttons that promote it or dismiss it. It shows one thing at a
+time: the face is chosen by the `panel` prop it is opened with.
 
 ![Panel](preview.png)
 
@@ -65,19 +67,36 @@ the content sits at the top of the frame.
   in 10.5px in `dim` — **"7 waiting"**.
 - A second line at 10.5px in `dim`: **"Statements your sessions looked like lessons, waiting
   for a decision."**
+- The list of candidates, in a column at most 300px tall that scrolls.
 - One card per candidate, filled with the theme's `raised` colour, 8px of side padding and 6px
   above and below, with 6px between the cards. Each card has two lines:
-  - a first line with the candidate's id (**"C7"**) in 10.5px `dim` at the left, the folder it
-    came from in 10.5px `dim` in the middle (cut off with an ellipsis), and the day it was
-    staged (**"2026-11-18"**) at the right;
+  - a first line with an arrow (**"▸"**, and **"▾"** when the card is open) at the left, the
+    candidate's id (**"C7"**) in 10.5px `dim`, the folder it came from in 10.5px `dim` in the
+    middle (cut off with an ellipsis), and the day it was staged (**"2026-11-18"**) at the
+    right;
   - the lesson itself at 11px in `foreground`, cut off after 240 characters.
+  - The header and the cut-off lesson are the part that opens the candidate. The fields of
+    the decision are not inside it: a click reaches every handler on its way up, so a box
+    the person was typing in would close the candidate under their hands.
+- An open card keeps its header line and shows the whole of the lesson instead of the
+  cut-off version, in a box at most 120px tall that scrolls, and under it the fields the
+  decision is taken with:
+  - **Name** — a box holding the name the lesson is filed under, lowercase and dashed, at
+    most sixty characters, derived from the first sentence of the statement and editable.
+  - **When** — a box holding the line that says when to read the lesson, at most sixty
+    characters. It is there for a skill and not for a rule, which needs no description.
+  - **Why not** — a box holding the reason the candidate is not a lesson, prefilled with
+    **"not a durable lesson"**. It is what the dismissal is recorded with.
+  - **Write as** — two choices, **"a skill"** and **"a rule"**. The chosen one is filled.
+  - **Where** — two choices, **"global"** and **"the project"**. The chosen one is filled.
+  - Three buttons: **"Promote"** (filled with the theme's `solid` colour, the words in
+    `solid_foreground`), **"Dismiss"** and **"Close"** (both filled with `raised`, the words
+    in `foreground`). While the command runs, **"Promote"** reads **"Working…"**.
 - While the candidates are being read: **"Reading the candidates…"** at 11.5px in `dim`. When
   there are none: **"Nothing is waiting: every candidate has been promoted or dismissed."**
-- A **"Run the command"** button at the foot of the panel: 26px tall, 10px of padding, 6px
-  rounded corners, filled with `raised`, the words in `foreground`. While the command runs it
-  reads **"Running…"**.
-- What the command printed appears above the button, in a box filled with `raised`, at 10px in
-  `dim`, scrollable, at most 150px tall.
+- What the decision did is said in one line at the foot of the panel, at 10.5px in `muted` —
+  **"promoted session-1#C1 to ~/.claude/skills/always-run-the-typecheck/SKILL.md"** — and in
+  the theme's `blocked` colour when the command refused.
 
 **How it behaves:**
 
@@ -93,14 +112,14 @@ the content sits at the top of the frame.
 - **Hovering a theme row** fills it with the theme's `hover` colour. Nothing else in either
   face is hoverable, and nothing in the usage face is clickable: the bars look like controls
   but do nothing when clicked.
-- **Keys:** only **Esc**, which Herdr closes popups with. The mod takes no focus, has no
-  `on_key_down` and its `mod.json` does not say `"focusable": true`, so arrow keys and Enter
-  do nothing to the theme list.
+- **Keys:** the theme face has none but **Esc**, which Herdr closes popups with. The lessons
+  face takes the keyboard, because it has boxes to type in: it holds a focus handle, and
+  **Esc** closes the open candidate first and the popup after it.
 - **Nothing moves.** There are no timers and no animation in the panel: the usage face is a
   snapshot taken when the popup opened. The sidebar's dock re-reads the plan every 60 seconds
   and writes it to shared state, but the panel keeps the copy it took at open time, so an open
   panel does not tick over — close it and open it again to see new numbers. The lessons face
-  is read once, when the popup opens, for the same reason.
+  is read once, when the popup opens, and again after every decision.
 - **The candidates are read from the staging files.** The Learning Loop stages a candidate
   lesson as a `### Cn — <timestamp> — pending` heading under
   `~/.claude/plugins/data/<plugin>/staging/*.md`, with the folder it came from in a
@@ -108,11 +127,26 @@ the content sits at the top of the frame.
   say **pending** — the ones already promoted or dismissed are left out. The count the dock
   shows comes from the Learning Loop's own marker instead (ADR-0013); the two are read from
   different places on purpose.
-- **"Run the command" runs the Learning Loop's own script.** The panel finds the newest
-  installed version of the Learning Loop plugin under
-  `~/.claude/plugins/cache/pungitore-workspace/pungitore-learning/<version>/scripts/staging.js` and runs
-  it with the argument `list`, showing what it prints. If the Learning Loop is not installed
-  the panel says so instead of failing silently.
+- **A candidate is opened where it is listed.** Clicking a card opens it: the whole of the
+  statement is shown, and the fields and the buttons of the decision appear under it. The
+  card is the only thing that opens; there is no panel that lists the candidates and another
+  that decides.
+- **The name and the description are derived, and can be edited.** The name is the first
+  sentence of the statement, lowercased and dashed, with the accents folded away and the cut
+  on a word; the description is that same sentence, cut to sixty characters. Both are
+  prefilled so that the common case is one click, and both are in boxes so that they can be
+  changed.
+- **The decision is the Learning Loop's own script.** The panel finds the newest installed
+  version of the Learning Loop plugin under
+  `~/.claude/plugins/cache/pungitore-workspace/pungitore-learning/<version>/scripts/staging.js`
+  and runs it with **promote** or **dismiss**. Promotion is given the candidate's id, the
+  scope, the name, the kind, the description and the body — the statement under a heading
+  made of the name. Dismissal is given the candidate's id and the reason. If the Learning
+  Loop is not installed the panel says so instead of failing silently, and what the script
+  refused is said at the foot of the panel.
+- **The candidate's id is the session's and the candidate's together.** Two sessions both
+  have a C1, and the script refuses to guess which one is meant, so the panel reads the
+  session out of the name of the staging file and says **session-1#C1**.
 - **The files are read through Herdr's `fs`, not Node's.** A mod gets a shim with exactly
   `readFile`, `writeFile`, `readdir`, `exists`, `unlink`, `rmdir` and `mkdir` — no `access`,
   no `stat`. A call the shim does not have throws, and a throw here is read as "the
@@ -144,7 +178,7 @@ the content sits at the top of the frame.
     the palette button opens it as a 250×170 popup with `props: {panel: "theme"}`, the
     MiniMax bar as a 320×220 popup with `props: {panel: "usage"}`, and the lessons row as a
     420×460 popup with `props: {panel: "lessons"}`.
-- **Props roles.** `props().panel` is `"theme"` or `"usage"` and picks the face.
+- **Props roles.** `props().panel` is `"theme"`, `"usage"` or `"lessons"` and picks the face.
   `props().overlay` is the id of the overlay this copy is showing, and is what
   `closeOverlay` is given to shut the popup.
 - **The herdr functions it calls:** `theme()` for the colours, `themes()` for the list of
@@ -162,8 +196,11 @@ the content sits at the top of the frame.
     `current_interval_remaining_percent`, `start_time`, `end_time`, and — unless
     `current_weekly_status` is 3, which means the plan has no weekly limit —
     `current_weekly_remaining_percent`, `weekly_start_time`, `weekly_end_time`.
-  - `node <staging.js> list`, locally, with a 20000ms timeout, when the "Run the command"
-    button is pressed.
+  - `node <staging.js> promote --id <session>#<Cn> --scope global|project --slug <name>
+    --as skill|rule [--description <line>] [--project <folder>] --body <text>`, locally,
+    with a 20000ms timeout, when a candidate is promoted.
+  - `node <staging.js> dismiss --id <session>#<Cn> [--reason <text>]`, locally, with a
+    20000ms timeout, when a candidate is dismissed.
 - **The files it reads:** the staging files under `~/.claude/plugins/data/*/staging/*.md`,
   read with `fs/promises` (the `fs/promises` module is imported directly — it is not one of
   Herdr's functions).
@@ -181,8 +218,14 @@ the content sits at the top of the frame.
 - **Element ids** (what `herdr-app status` and layout navigation see): `herdr-theme-panel`,
   `herdr-usage-panel` and `herdr-lessons-panel` on the three roots, `theme-<name>` on each
   theme row (`theme-atom-one-dark`, `theme-tron-blue`, `theme-tron-orange`), `meter-<label>`
-  on each meter (`meter-5h window`, `meter-this week`), `candidate-<id>` on each candidate
-  card and `lessons-run` on the button that runs the command.
+  on each meter (`meter-5h window`, `meter-this week`), and on each candidate card
+  `candidate-<session>-<Cn>`, with `open-<session>-<Cn>` on the part of the card that opens
+  it, `name-<session>-<Cn>`, `when-<session>-<Cn>` and `reason-<session>-<Cn>` on the three
+  boxes of the decision, `promote-<session>-<Cn>`, `dismiss-<session>-<Cn>` and
+  `close-<session>-<Cn>` on its three buttons, and `as-<session>-<Cn>-skill`,
+  `as-<session>-<Cn>-rule`, `where-<session>-<Cn>-global` and
+  `where-<session>-<Cn>-project` on the four choices. The session is in the id because two
+  sessions both have a C1.
 
 **Watch out:**
 
@@ -201,10 +244,10 @@ the content sits at the top of the frame.
 - **A failing read overwrites good shared state.** Opening the usage panel when `mmx` fails
   writes the error record over `herdr.usage`, so every mod reading that key sees the error
   until the dock's next tick (up to 60s) replaces it.
-- **Only the theme rows do anything.** The usage meters have no click handler, no tooltip
-  and no hover state, and the panel has no refresh button, no close button and no keyboard
-  handling beyond Esc. There is no way to pick a theme other than by clicking its row, and no
-  way to move the selection with the keyboard.
+- **Only the theme rows do anything on the theme face.** The usage meters have no click
+  handler, no tooltip and no hover state, and the panel has no refresh button, no close
+  button and no keyboard handling beyond Esc. There is no way to pick a theme other than by
+  clicking its row, and no way to move the selection with the keyboard.
 - **The tick depends on a colour match.** The panel works out which theme is in use by
   comparing the live theme's colours with each theme's across ten names — background,
   foreground, muted, accent, selection, border, canvas, surface, raised, input — and takes
@@ -238,8 +281,18 @@ the content sits at the top of the frame.
   list is empty and the panel says "Nothing is waiting: every candidate has been promoted
   or dismissed." — which reads as "there is nothing to do" rather than "there is nothing
   here to read". The dock's count is the honest signal: no row, no Learning Loop.
-- **The candidate list is read at open time and never again.** A candidate promoted while
-  the popup is open stays on screen until it is closed and opened again.
+- **The panel writes the lesson, not a model.** The statement is written down as it is, in
+  the person's own words, under a heading made of the name. The Learning Loop's promote
+  skill writes a lesson that has been judged; the panel writes the one the person has just
+  read and answered for, and it says which file it wrote.
+- **A promotion is a file on the machine.** The name, the scope and the kind are the
+  person's to choose, and the script refuses what it will not have: a name that is not
+  lowercase and dashed, a description of more than sixty characters, a file that is already
+  there. What it refuses is said at the foot of the panel, and the card stays open.
+- **The candidate list is read at open time and again after every decision.** A candidate
+  promoted or dismissed while the popup is open leaves the list at once, and the count
+  follows. A candidate decided in another way stays on screen until the panel is opened
+  again.
 
 **Done when:**
 
@@ -265,7 +318,15 @@ the content sits at the top of the frame.
 - Clicking the lessons row in the dock opens a 420×460 popup headed **"Lessons to review"**,
   with the count of candidates at the right and one card per candidate showing its id, its
   folder and the lesson.
-- Pressing **"Run the command"** in that popup prints the Learning Loop's own list below
-  the button; with the Learning Loop not installed it says so.
+- Clicking a candidate card shows the whole of it, and the fields and the buttons of the
+  decision under it: **Name**, **When**, **Why not**, **Write as**, **Where**, and the
+  **"Promote"**, **"Dismiss"** and **"Close"** buttons.
+- **"Promote"** runs the Learning Loop's own script with **promote**, the candidate's id
+  (`session-1#C1`), the scope, the name, the kind, the description and the statement
+  under a heading — and the panel says where the lesson was written.
+- **"Dismiss"** runs the same script with **dismiss**, the candidate's id and the reason
+  from the **"Why not"** box.
+- The candidate leaves the list when the decision is made, and the count follows it.
+- With the Learning Loop not installed the panel says so rather than failing silently.
 - With `mmx` removed from the PATH, the usage face shows **"MiniMax M"** and an error line
   instead of the meters, and the dock's small bar reads **"No plan"**.

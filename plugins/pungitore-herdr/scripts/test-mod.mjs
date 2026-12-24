@@ -532,7 +532,18 @@ const mockHerdr = {
       };
     }
     if (command === "node") {
-      // The Learning Loop's own script, run with "list".
+      // The Learning Loop's own script. The panel asks it to decide.
+      const sub = (args || [])[1];
+      if (sub === "promote") {
+        return {
+          code: 0,
+          stdout: "promoted session-1#C2 to /home/u/.claude/skills/a-lesson/SKILL.md\n",
+          stderr: "",
+        };
+      }
+      if (sub === "dismiss") {
+        return { code: 0, stdout: "dismissed session-1#C1\n", stderr: "" };
+      }
       return {
         code: 0,
         stdout: "# Candidate lessons\n  session-1#C1  [pending]  A lesson worth keeping.\n",
@@ -746,7 +757,14 @@ const virtualFs = vdir({
             "pungitore-learning-pungitore-workspace": vdir({
               staging: vdir({
                 "session-1.md": file(
-                  "### C1 — 2026-11-22T23:28:37.060Z — pending\n- cwd: /repo\n\nA lesson worth keeping.\n",
+                  "- cwd: /repo\n\n" +
+                    "### C1 — 2026-11-22T23:28:37.060Z — pending\n\nA lesson worth keeping.\n\n" +
+                    "### C2 — 2026-11-23T09:00:00.000Z — pending\n\n" +
+                    "Always run the typecheck before reporting the work is done. " +
+                    "The rest of the statement is here so that the card in the list " +
+                    "has to cut it off, and the person has to open the candidate to " +
+                    "read all of it, and to see whether it is a lesson worth keeping " +
+                    "at all.\n",
                 ),
               }),
             }),
@@ -1076,11 +1094,14 @@ try {
   console.log("herdr panel mod");
   overlayProps = { panel: "lessons" };
   const panelBefore = TEXT.length;
-  const clicksBefore = CLICKS.length;
   const HerdrPanel = await load("herdr-panel");
   const herdrPanel = new HerdrPanel({});
   herdrPanel.init(undefined, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
+
+  // The click that opens a candidate, and the ones that decide it, are found
+  // by the id of the element they are on.
+  const clickFor = (id) => handlerForLast(id);
 
   let panelError = null;
   try {
@@ -1090,33 +1111,98 @@ try {
   }
   const panelShown = TEXT.slice(panelBefore);
   check("renders without throwing", !panelError, panelError ? String(panelError.message) : "");
-  check("counts the candidate waiting", panelShown.some((s) => s === "1 waiting"), panelShown.join(" | ").slice(0, 200));
+  check("counts the candidates waiting", panelShown.some((s) => s === "2 waiting"), panelShown.join(" | ").slice(0, 200));
   check("shows the candidate", panelShown.some((s) => s.includes("A lesson worth keeping.")), panelShown.join(" | ").slice(0, 200));
+  check(
+    "cuts a long candidate off in the list",
+    !panelShown.some((s) => s.includes("worth keeping at all.")),
+    panelShown.join(" | ").slice(-200),
+  );
+  check(
+    "no longer offers to run the command",
+    !panelShown.some((s) => s.includes("Run the command")),
+    panelShown.join(" | ").slice(-200),
+  );
 
-  // The button runs the Learning Loop's own script. Before the fix the panel
-  // never got that far.
-  const runButton = CLICKS[clicksBefore];
-  check("the run button installed a handler", !!runButton, `${CLICKS.length} handlers`);
-  if (runButton) {
-    const execBefore = calls.exec.length;
-    const textBefore = TEXT.length;
-    runButton({}, cx);
+  // Clicking a candidate opens it whole, with the decision on the same card.
+  const openCard = clickFor("open-session-1-C2");
+  check("the candidate card takes a click", !!openCard);
+  if (openCard) {
+    openCard({}, cx);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    // What the command printed is drawn by the next render.
+    const before = TEXT.length;
     herdrPanel.render(cx);
-    const nodeCall = calls.exec.slice(execBefore).find((c) => c.command === "node");
+    const opened = TEXT.slice(before);
+    check(
+      "the whole of the candidate is shown",
+      opened.some((s) => s.includes("worth keeping at all.")),
+      opened.join(" | ").slice(-300),
+    );
+    check(
+      "the decision is on the card the candidate is listed on",
+      !!clickFor("promote-session-1-C2") && !!clickFor("dismiss-session-1-C2") && !!clickFor("close-session-1-C2"),
+      "",
+    );
+  }
+
+  // The decision is taken where the candidate is listed: the panel runs the
+  // Learning Loop's own script with the command that decides.
+  const promote = clickFor("promote-session-1-C2");
+  check("the candidate carries its own promote button", !!promote);
+  if (promote) {
+    const execBefore = calls.exec.length;
+    promote({}, cx);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const call = calls.exec.slice(execBefore).find((c) => c.command === "node");
     check(
       "runs the Learning Loop's own script",
-      !!nodeCall && String(nodeCall.args?.[0] ?? "").endsWith("/scripts/staging.js"),
+      !!call && String(call.args?.[0] ?? "").endsWith("/scripts/staging.js"),
       JSON.stringify(calls.exec.slice(execBefore)),
     );
-    const afterRun = TEXT.slice(textBefore);
+    check("it is told to promote", !!call && call.args?.[1] === "promote", JSON.stringify(call && call.args));
+    check("it is told which candidate", !!call && call.args.includes("session-1#C2"), JSON.stringify(call && call.args));
     check(
-      "does not say the Learning Loop is not installed",
-      !afterRun.some((s) => s.includes("not installed")),
-      afterRun.join(" | ").slice(-200),
+      "it is given the name the panel derived",
+      !!call && call.args.includes("always-run-the-typecheck-before-reporting-the-work-is-done"),
+      JSON.stringify(call && call.args),
     );
-    check("shows what the command printed", afterRun.some((s) => s.includes("# Candidate lessons")), afterRun.join(" | ").slice(-200));
+    check(
+      "it is given the line that says when to read it",
+      !!call && call.args.includes("Always run the typecheck before reporting the work is done."),
+      JSON.stringify(call && call.args),
+    );
+    check(
+      "the body is the statement in the person's own words",
+      !!call && call.args.some((a) => String(a).startsWith("# Always run the typecheck")),
+      JSON.stringify(call && call.args),
+    );
+    check("it is promoted as a skill, globally", !!call && call.args.includes("skill") && call.args.includes("global"), JSON.stringify(call && call.args));
+    herdrPanel.render(cx);
+    const after = TEXT.slice(TEXT.length - 40);
+    check("the panel says what happened", after.some((s) => s.includes("promoted session-1#C2")), after.join(" | ").slice(-200));
+  }
+
+  // And a candidate can be dismissed from where it is listed, with a reason.
+  const openOther = clickFor("open-session-1-C1");
+  if (openOther) {
+    openOther({}, cx);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    herdrPanel.render(cx);
+  }
+  const dismiss = clickFor("dismiss-session-1-C1");
+  check("the candidate carries its own dismiss button", !!dismiss);
+  if (dismiss) {
+    const execBefore = calls.exec.length;
+    dismiss({}, cx);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const call = calls.exec.slice(execBefore).find((c) => c.command === "node");
+    check("it is told to dismiss", !!call && call.args?.[1] === "dismiss", JSON.stringify(call && call.args));
+    check("it is told which candidate", !!call && call.args.includes("session-1#C1"), JSON.stringify(call && call.args));
+    check(
+      "the reason goes with it",
+      !!call && call.args.includes("not a durable lesson"),
+      JSON.stringify(call && call.args),
+    );
   }
 
   // --- the pane header ----------------------------------------------------

@@ -45,9 +45,9 @@ pungitore-workspace/                  # this repository — the marketplace and 
 ├── plugins/
 │   ├── pungitore-core/
 │   │   ├── .claude-plugin/plugin.json
-│   │   ├── commands/                 # start.md, next.md, status.md, hard-rules.md
+│   │   ├── commands/                 # start.md, next.md, status.md, hard-rules.md, what-now.md
 │   │   ├── skills/                   # orientation, workflow-guide, install-global-rules
-│   │   ├── agents/                   # reviewer
+│   │   ├── agents/                   # reviewer, workspace-manager
 │   │   ├── hooks/hooks.json          # the four Hard Rules
 │   │   ├── scripts/                  # one script per rule, plus the tools
 │   │   │   ├── guard-*.sh            # the four Hard Rules
@@ -55,9 +55,14 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── _git_commits.py       # the reading of a commit command
 │   │   │   ├── _todo_writes.py       # the reading of a write to TODO.md
 │   │   │   ├── todo.sh               # the to-do tool
+│   │   │   ├── projects.sh           # the projects under the root, ranked
+│   │   │   ├── project-seed.sh       # the evidence a to-do file could be seeded from
+│   │   │   ├── read-option.sh        # the reading of a plugin option
 │   │   │   ├── verify.sh             # the Verify Command
 │   │   │   ├── workflow-state.sh     # the facts behind the Workflow State
-│   │   │   └── test-guards.sh        # 60 cases against the rules
+│   │   │   ├── test-guards.sh        # the four Hard Rules, case by case
+│   │   │   ├── test-todo.sh          # the to-do tool, case by case
+│   │   │   └── test-projects.sh      # the facts the Manager reads, case by case
 │   │   └── evals/                    # claude plugin eval — the plugin measured
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
@@ -99,7 +104,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 38 decision records
+│   ├── adr/                          # 50 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
@@ -180,6 +185,41 @@ and the **Verify Command** is discovered per project, in this order: a
 `.pungitore/verify.sh` the project provides, then `package.json`, `Makefile`,
 `justfile`, `pyproject.toml`, `Cargo.toml`, `go.mod`. A project with none of them is
 not a failing project.
+
+## The Manager
+
+One question — *what can I work on?* — answered across every project, not only the
+one the terminal is in.
+
+`/pungitore-core:what-now` forks the **Manager**, an agent in `pungitore-core`
+that reads the facts and turns them into an answer: the five most recent
+projects that have an open to-do, one line each, and every line a command to run.
+
+The projects are the folders one level below a configured root — a `projectsRoot`
+option in the plugin's own configuration, defaulting to `~/Downloads/PROJECTS`. A
+folder is a project when it is a git repository or holds a `TODO.md`.
+
+**Recency decides what to work on.** A project is dated by the newer of its last
+commit and the last change to its to-do file, because the user drops projects
+often, and an old one is one they mean to let die rather than one waiting to be
+picked up (ADR-0033). The projects behind the five are named and left alone:
+nothing in them is touched, and none of them is offered as work.
+
+**The truth is the to-do file.** A repository with no `TODO.md` is *untracked* —
+its outstanding work is held nowhere — and it is named as such, with the offer to
+gather what is unrecorded in it: the recent commit subjects and the open GitHub
+issues. The Manager proposes; the user decides what becomes a to-do.
+
+**It writes only through the to-do tool**, and only on the user's word, because a
+to-do file is canonical (ADR-0005) and the tool is the one sanctioned writer of it
+(Hard Rule 2). The order of the items in the file is their priority: the first open
+item is the one to do next, and `todo.sh top` promotes one (ADR-0034). The file
+says so itself, so the rule travels with it into a project that has never seen
+this plugin.
+
+The facts come from `scripts/projects.sh` in a fixed, machine-readable shape, the
+way `workflow-state.sh` prints the facts behind the Workflow State — so the
+overnight scheduler can read the same ranked list the Manager reads.
 
 ## The Hard Rules
 
@@ -474,6 +514,9 @@ prose and obvious in the numbers.
    Rules. **Done.**
 3. **`pungitore-herdr`** — MCP server, panel mods. **Done.**
 4. **`pungitore-learning`** — capture, staging, promotion. **Done.**
+5. **The Manager** — the cross-project answer, on top of the core: the projects
+   under the root, ranked by recency, and the to-do tool that writes in any of
+   them. **Done.**
 
 This repository builds itself with its own tools from the first commit.
 
@@ -532,7 +575,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — thirty-seven decision records
+- [docs/adr/](./docs/adr/) — fifty decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 - [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys
