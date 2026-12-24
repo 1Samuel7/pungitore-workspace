@@ -1,0 +1,235 @@
+{
+  "hint": "Un clic escribe el comando en la terminal, sin enviarlo: lo que se escriba después también cuenta.",
+  "groups": [
+    {
+      "id": "orientacion",
+      "title": "Orientación",
+      "note": "Los tres comandos de orientación y el Manager: dónde está el trabajo, qué toca primero y qué hacer en todos los proyectos.",
+      "items": [
+        {
+          "id": "core-start",
+          "label": "start",
+          "text": "/pungitore-core:start",
+          "tip": "Dónde está el trabajo y qué toca primero."
+        },
+        {
+          "id": "core-next",
+          "label": "next",
+          "text": "/pungitore-core:next",
+          "tip": "La siguiente acción, y solo una."
+        },
+        {
+          "id": "core-status",
+          "label": "status",
+          "text": "/pungitore-core:status",
+          "tip": "El estado: la rama, los to-dos, la etapa. Sin consejo."
+        },
+        {
+          "id": "core-what-now",
+          "label": "what-now",
+          "text": "/pungitore-core:what-now",
+          "tip": "Qué hacer ahora, en todos los proyectos, empezando por el más reciente."
+        }
+      ]
+    },
+    {
+      "id": "reglas",
+      "title": "Las reglas",
+      "note": "A la espera: estas piezas vuelven al menú cuando haga falta.",
+      "visible": false,
+      "items": [
+        {
+          "id": "core-hard-rules",
+          "label": "hard-rules",
+          "text": "/pungitore-core:hard-rules",
+          "tip": "Las cuatro reglas que no admiten excepción."
+        }
+      ]
+    },
+    {
+      "id": "herdr",
+      "title": "El puente a Herdr",
+      "note": "Lo que la casa hace con Herdr: las sesiones, el estado y la instalación.",
+      "items": [
+        {
+          "id": "herdr-start",
+          "label": "start",
+          "text": "/pungitore-herdr:start",
+          "tip": "Empezar un to-do del panel como una sesión corriendo."
+        },
+        {
+          "id": "herdr-status",
+          "label": "status",
+          "text": "/pungitore-herdr:status",
+          "tip": "Qué está corriendo en Herdr: las sesiones, los agentes y los to-dos."
+        },
+        {
+          "id": "herdr-install-setup",
+          "label": "install-setup",
+          "text": "/pungitore-herdr:install-setup",
+          "tip": "Poner la configuración de Herdr donde Herdr la busca."
+        }
+      ]
+    },
+    {
+      "id": "learning",
+      "title": "El Learning Loop",
+      "note": "A la espera: estas piezas vuelven al menú cuando haga falta.",
+      "visible": false,
+      "items": [
+        {
+          "id": "learning-status",
+          "label": "status",
+          "text": "/pungitore-learning:status",
+          "tip": "Qué dejó el loop a la espera de una decisión."
+        },
+        {
+          "id": "learning-curate",
+          "label": "curate",
+          "text": "/pungitore-learning:curate",
+          "tip": "Podar lo aprendido: lo que no se usa, se archiva."
+        },
+        {
+          "id": "learning-promote",
+          "label": "promote",
+          "text": "/pungitore-learning:promote",
+          "tip": "Convertir una lección en skill o en regla."
+        }
+      ]
+    },
+    {
+      "id": "matt-flow",
+      "title": "Matt Pocock: el flujo",
+      "note": "El ciclo de trabajo, de la pregunta cerrada a la retrospectiva.",
+      "items": [
+        {
+          "id": "matt-grill-with-docs",
+          "label": "grill-with-docs",
+          "text": "/mattpocock-skills:grill-with-docs",
+          "tip": "Preguntar hasta entender, y dejar la decisión en un ADR y en el glosario."
+        },
+        {
+          "id": "matt-grilling",
+          "label": "grilling",
+          "text": "/mattpocock-skills:grilling",
+          "tip": "Una decisión abierta, una pregunta cada vez."
+        },
+        {
+          "id": "matt-to-spec",
+          "label": "to-spec",
+          "text": "/mattpocock-skills:to-spec",
+          "tip": "La decisión, escrita como especificación."
+        },
+        {
+          "id": "matt-to-tickets",
+          "label": "to-tickets",
+          "text": "/mattpocock-skills:to-tickets",
+          "tip": "La especificación, partida en tickets pequeños."
+        },
+        {
+          "id": "matt-tdd",
+          "label": "tdd",
+          "text": "/mattpocock-skills:tdd",
+          "tip": "Un test que falla, y después el código que lo hace pasar."
+        },
+        {
+          "id": "matt-code-review",
+          "label": "code-review",
+          "text": "/mattpocock-skills:code-review",
+          "tip": "Los hallazgos del cambio, revisados y aplicados."
+        },
+        {
+          "id": "matt-retro",
+          "label": "retro",
+          "text": "/mattpocock-skills:retro",
+          "tip": "Lo que el trabajo enseñó, antes de cerrar."
+        }
+      ]
+    },
+    {
+      "id": "matt-tools",
+      "title": "Matt Pocock: las herramientas",
+      "note": "Las que se usan por su cuenta, sin seguir el flujo.",
+      "items": [
+        {
+          "id": "matt-diagnosing-bugs",
+          "label": "diagnosing-bugs",
+          "text": "/mattpocock-skills:diagnosing-bugs",
+          "tip": "El bucle de diagnóstico para un bug difícil o una regresión."
+        },
+        {
+          "id": "matt-domain-modeling",
+          "label": "domain-modeling",
+          "text": "/mattpocock-skills:domain-modeling",
+          "tip": "Afinar el modelo del dominio: los términos y el glosario."
+        },
+        {
+          "id": "matt-codebase-design",
+          "label": "codebase-design",
+          "text": "/mattpocock-skills:codebase-design",
+          "tip": "Módulos profundos: qué merece ser una interfaz."
+        },
+        {
+          "id": "matt-prototype",
+          "label": "prototype",
+          "text": "/mattpocock-skills:prototype",
+          "tip": "Un prototipo desechable para responder una pregunta de diseño."
+        },
+        {
+          "id": "matt-research",
+          "label": "research",
+          "text": "/mattpocock-skills:research",
+          "tip": "Investigar en fuentes primarias y dejar el hallazgo por escrito."
+        },
+        {
+          "id": "matt-triage",
+          "label": "triage",
+          "text": "/mattpocock-skills:triage",
+          "tip": "Ordenar el trabajo: qué va primero y por qué."
+        },
+        {
+          "id": "matt-wayfinder",
+          "label": "wayfinder",
+          "text": "/mattpocock-skills:wayfinder",
+          "tip": "Encontrar el camino entre el código y la pregunta."
+        },
+        {
+          "id": "matt-implement",
+          "label": "implement",
+          "text": "/mattpocock-skills:implement",
+          "tip": "Construir la especificación, paso a paso."
+        },
+        {
+          "id": "matt-implement-spec",
+          "label": "implement-spec",
+          "text": "/mattpocock-skills:implement-spec",
+          "tip": "Construir una especificación con su plan."
+        },
+        {
+          "id": "matt-improve-codebase-architecture",
+          "label": "improve-codebase-architecture",
+          "text": "/mattpocock-skills:improve-codebase-architecture",
+          "tip": "Mejorar la arquitectura del código que ya existe."
+        },
+        {
+          "id": "matt-pr",
+          "label": "pr",
+          "text": "/mattpocock-skills:pr",
+          "tip": "Escribir el cuerpo de un pull request."
+        },
+        {
+          "id": "matt-wizard",
+          "label": "wizard",
+          "text": "/mattpocock-skills:wizard",
+          "tip": "Un asistente de consola para lo que solo la persona puede hacer."
+        },
+        {
+          "id": "matt-writing-for-agents",
+          "label": "writing-for-agents",
+          "text": "/mattpocock-skills:writing-for-agents",
+          "tip": "Escribir para los agentes: CLAUDE.md, skills, ADRs."
+        }
+      ]
+    }
+  ]
+}

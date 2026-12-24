@@ -14,6 +14,22 @@ const PINNED = "herdr.pinned";
 
 const isPinned = (id) => (shared(PINNED) ?? []).includes(id);
 
+// The two ways a space is born: an empty one, and one made of a repository
+// of the person's own. The plus offers both, and remembers the machine the
+// person was on (ADR-0039).
+//
+// No machine at all means the header's plus: the space is born where the
+// work is happening, as it did before. A machine's own plus says that
+// machine, and this computer is said as null.
+function openReposMenu(machine) {
+  openOverlay({
+    mod: "herdr-repos",
+    kind: "popup",
+    props: { mode: "menu", ...(machine === undefined ? {} : { machine: machine ?? null }) },
+    width: 260,
+  });
+}
+
 function togglePin(id) {
   const list = shared(PINNED) ?? [];
   setShared(PINNED, list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -53,9 +69,10 @@ const FALLBACK = 60000;
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
 
-// Both runs, finished: a place isn't done while one of its runs still holds a slot.
-async function both(a, b) {
-  const done = await Promise.allSettled([a, b]);
+// The runs of one place, finished: a place isn't done while one of its runs
+// still holds a slot.
+async function both(...runs) {
+  const done = await Promise.allSettled(runs);
   const failed = done.find((d) => d.status === "rejected");
   if (failed) throw failed.reason;
   return done.map((d) => d.value);
@@ -83,6 +100,92 @@ function deepen(c, amount) {
   const mix = (v) => Math.round(v * (1 - amount));
   const out = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => mix(v).toString(16).padStart(2, "0"));
   return `#${out.join("")}`;
+}
+
+// --- the project look ------------------------------------------------------
+
+// The colours a project can wear: the fourteen swatches Herdr already has,
+// the same ones the Look dialog offers (mods/herdr-look). A project wears
+// one of them and no other.
+export const SWATCHES = [
+  "#e2564a", "#e08a3c", "#d7b23a", "#8fbf3f", "#3fae6a", "#22a99a", "#3aa8d8",
+  "#5b8def", "#8b7cf6", "#c060d8", "#d9649a", "#b0895c", "#9aa0a6", "#e9edf2",
+];
+
+// A hash of a name, and nothing else: the same name always gives the same
+// number, on every machine and in every install.
+function hash(name) {
+  let h = 0x811c9dc5;
+  for (const ch of String(name)) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+// The colour of a project: a pure function of the project's name. It holds
+// no state and reads none, so the same name gives the same colour on every
+// machine — the promise the Project Look makes (ADR-0043).
+export function projectColour(name) {
+  const n = String(name ?? "").trim();
+  if (!n) return null;
+  return SWATCHES[hash(n) % SWATCHES.length];
+}
+
+// The Look File: the file at the root of the checkout that holds the
+// project's own look — its colour and its icon. It travels with the project
+// because it is committed with it (ADR-0044).
+const LOOK_FILE = ".pungitore/look.json";
+
+// What a Look File holds: the colour and the icon, when it holds something
+// that can be worn. Either may be missing. A file that cannot be parsed, or
+// that holds something else, holds nothing: the project wears the colour
+// derived from its name, and the row falls back on the first letter.
+export function lookOf(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const color = hexOf(parsed.color);
+  const icon = iconOf(parsed.icon);
+  if (!color && !icon) return null;
+  return { color, icon };
+}
+
+// A colour is a hex: `#rrggbb`, or `#rgb` written short.
+function hexOf(value) {
+  if (typeof value !== "string") return null;
+  const hex = value.trim();
+  if (/^#[0-9a-f]{3}$/i.test(hex)) {
+    return `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`.toLowerCase();
+  }
+  return /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : null;
+}
+
+// An icon is an emoji, or one of Herdr's own glyphs ("svg:<name>").
+function iconOf(value) {
+  if (typeof value !== "string") return null;
+  const icon = value.trim();
+  if (!icon) return null;
+  if (icon.startsWith("svg:")) {
+    const name = icon.slice(4);
+    return /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) ? icon : null;
+  }
+  // An emoji: a glyph, not a sentence.
+  return icon.length <= 16 && !/\s/.test(icon) ? icon : null;
+}
+
+// The name of a repository as its remote gives it: the last piece of the
+// URL, without the ".git" and without the owner in front of it. A checkout's
+// folder is not named after its repository, and two machines do not name
+// their folders alike, so the remote is what names the project.
+function repoName(remote) {
+  const clean = String(remote ?? "").trim().replace(/\/+$/, "").replace(/\.git$/i, "");
+  const name = clean.split(/[/:]/).pop() ?? "";
+  return name || null;
 }
 
 // What a space wears: its colour and the icon that stands for it. Both are
@@ -145,6 +248,7 @@ export function tone(t, status) {
 export default class Spaces extends View {
   init(_props, cx) {
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.looks = {}; // where() -> the Look File's colour and icon, null: no Look File
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
     this.pending = new Set(); // where()s to look at next
@@ -200,6 +304,7 @@ export default class Spaces extends View {
     for (const k of Object.keys(this.git)) if (!keys.has(k)) {
       delete this.git[k];
       delete this.checked[k];
+      delete this.looks[k];
       this.unsure.delete(k);
     }
     const repos = new Set(Object.values(this.git).filter(Boolean).map((g) => g.repo));
@@ -312,35 +417,55 @@ export default class Spaces extends View {
     });
   }
 
-  // One place's git: branch, ahead/behind, its repo.
+  // One place's git: branch, ahead/behind, its repo, and the name of the
+  // project it belongs to.
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
     this.checked[key] = Date.now();
     this.unsure.delete(key);
     try {
       // Ref-only reads avoid scanning the worktree or waking its index watch.
-      // Two reads: a folder name may itself contain a newline.
-      const [r, common] = await both(
+      // Three reads: a folder name may itself contain a newline. The remote
+      // is asked in the same batch, so the colour of the project arrives with
+      // the rest of its git and not a moment later.
+      const [r, common, remote] = await both(
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
         exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
+        exec("git", ["remote", "get-url", "origin"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
         if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) {
           this.unsure.add(key);
           this.git[key] ??= null;
-        } else this.git[key] = null;
+        } else {
+          this.git[key] = null;
+          // A folder that is not a repository is a project of its own, and
+          // its Look File lives in the folder.
+          this.looks[key] = await this.readLook(cwd, on);
+        }
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
-      const [branch, counts] = await both(
+      // The Look File is read in the same batch as the branch and the counts,
+      // so the look of the project arrives with the rest of its git and not a
+      // moment later. It is read at the root of the checkout: a worktree
+      // carries the file of the branch it is on.
+      const [branch, counts, look] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
+        this.readLook(top, on),
       );
+      this.looks[key] = look;
       const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      // The project is named by the remote, not by the folder the checkout
+      // sits in: the folder is not named after the repository, and the two
+      // machines do not name their folders alike (ADR-0043). A repository
+      // without an origin falls back to the folder it lives in.
+      const project = (remote.code === 0 ? repoName(remote.stdout) : null) ?? name;
+      const info = { name, project, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -348,6 +473,41 @@ export default class Spaces extends View {
       this.git[key] ??= null;
       this.unsure.add(key);
     }
+  }
+
+  // The Look File of the project: the colour and the icon it holds, when it
+  // holds something that can be worn. A file that cannot be read, cannot be
+  // parsed, or holds something else holds nothing: the project wears the
+  // colour derived from its name.
+  //
+  // It is read where the space lives: a space on another machine has its
+  // Look File read there.
+  async readLook(root, on) {
+    try {
+      const r = await exec("cat", [`${root}/${LOOK_FILE}`], { cwd: root, on });
+      if (r.code !== 0) return null;
+      return lookOf(r.stdout);
+    } catch {
+      return null;
+    }
+  }
+
+  // The project a space belongs to, and the name that gives it its colour:
+  // the repository's own name when the place is a repository, the folder's
+  // name when it is not, and the space's own name when there is nothing
+  // behind it.
+  //
+  // Null while the answer is not known yet: a place git has not answered
+  // about, or a machine that is away. Such a space keeps the colour it had.
+  projectName(s, ps) {
+    const folder = place(s, ps);
+    if (!folder) return s.name;
+    const key = where(s, ps);
+    const info = this.git[key];
+    if (info) return info.project;
+    // A place git says is not a repository is a project of its own: the folder.
+    if (info === null && !this.unsure.has(key)) return base(folder);
+    return null;
   }
 
   watch(repo, cx) {
@@ -485,7 +645,7 @@ export default class Spaces extends View {
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
+            .on_click((_e, cx) => { cx.stop_propagation(); openReposMenu(m); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
@@ -848,18 +1008,54 @@ export default class Spaces extends View {
   render() {
     const t = theme();
     const collapsed = narrow();
-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
-    const ids = new Set(sp.map(p => p.id));
-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
-    for (const p of sp) {
-      if (kept[p.id] || p.name === "~") continue;
-      const uses = c => Object.values(kept).filter(v => v === c).length;
-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
-      changed = true;
+    // The colour of every space: the colour of its project, published in the
+    // key the other mods read, so none of them changes what it reads
+    // (ADR-0045). The machine's own colours and icons stop deciding anything:
+    // the project wins over a colour chosen here (ADR-0043). A place that is
+    // not known yet — git has not answered, or the machine is away — keeps the
+    // colour and the icon it had.
+    //
+    // The Look File of the project wins over the colour derived from its
+    // name: the project decides how it looks, and the file travels with it
+    // (ADR-0044). The icon travels with the colour, in the same file, in the
+    // key the mods already read.
+    const known = shared("space.colors") ?? {};
+    const knownIcons = shared("herdr.spaceIcons") ?? {};
+    const ps = panes();
+    const kept = {};
+    const keptIcons = {};
+    let changed = false;
+    let iconsChanged = false;
+    for (const s of sp) {
+      const key = where(s, ps);
+      // What the project's Look File holds. Undefined while it has not been
+      // read yet; null when the project has none.
+      const look = this.looks[key];
+      const name = this.projectName(s, ps);
+      const colour = look?.color ?? (name ? projectColour(name) : null);
+      const value = colour ?? known[s.id];
+      if (value != null) {
+        if (known[s.id] !== value) changed = true;
+        kept[s.id] = value;
+      }
+      // The icon comes from the project's Look File. The machine's own icon
+      // does not decide: an icon that lives on one machine does not travel,
+      // and the same project would look like two projects (ADR-0044). A
+      // place whose Look File has not been read yet keeps the icon it had.
+      const icon = look === undefined ? knownIcons[s.id] : look?.icon ?? null;
+      if (icon) {
+        if (knownIcons[s.id] !== icon) iconsChanged = true;
+        keptIcons[s.id] = icon;
+      } else if (knownIcons[s.id]) {
+        iconsChanged = true;
+      }
     }
+    // A colour whose space is gone goes with it.
+    if (Object.keys(kept).length !== Object.keys(known).length) changed = true;
+    if (Object.keys(keptIcons).length !== Object.keys(knownIcons).length) iconsChanged = true;
     if (changed) setShared("space.colors", kept);
+    if (iconsChanged) setShared("herdr.spaceIcons", keptIcons);
     // What the agent rows under the spaces are drawn from.
     this.terminals = terminals();
     this.tabs = new Map(sp.flatMap((s) => s.tabs ?? []).map((tab) => [tab.id, tab]));
@@ -877,7 +1073,7 @@ export default class Spaces extends View {
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+          .on_click((_e, cx) => { cx.stop_propagation(); openReposMenu(undefined); }).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })

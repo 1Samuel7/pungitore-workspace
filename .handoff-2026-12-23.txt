@@ -1,0 +1,79 @@
+Handoff — 2026-12-23
+Pungitore Workspace / Herdr: three ideas for the next sessions.
+
+READ THIS FIRST, THEN CLAUDE.md. The three ideas below are recorded in TODO.md
+(the repository's source of truth for outstanding work). This file explains why
+they are there and what is already known about each one.
+
+WHERE THE WORK STANDS
+- Branch: feature/current-setup, with the Modelos panel work already merged
+  (e2f3bb4) and some uncommitted leftovers in the tree (ADR-0037 rename,
+  herdr-models/main.js, herdr-pane/main.js). Those leftovers are not part of
+  these three ideas; do not sweep them into a new commit by accident.
+- The setup lives in plugins/pungitore-herdr/ (mods/, workspace/) and the
+  plugins in plugins/pungitore-core, plugins/pungitore-herdr,
+  plugins/pungitore-learning.
+- The mods are the surface: ten of them, each with a RECIPE.md that is the
+  contract another agent builds the mod from. Any change to a mod is checked
+  with `herdr-app check plugins/pungitore-herdr/mods/<name>` before it is
+  committed, and the RECIPE.md is updated in the same commit.
+
+THE THREE IDEAS
+
+1. Herdr talks to GitHub (the next session — detailed handoff in
+   .handoff-2026-12-23-task1-github.md)
+   Pick a repository from the user's own GitHub profile and work on it from
+   any computer: the desktop or the laptop. The panel lists the repositories,
+   the person picks one, and the repository becomes a space on the machine
+   chosen, cloned there when it is not there yet, with a session in it.
+   Known already: Herdr knows other machines (`hc machine ls --json`; the
+   desktop is registered and connected from the laptop), a space can be
+   created on another machine (`run("space.new", {machine, folder})`), and
+   both machines have `gh` authed as 1Samuel7 — the desktop over ssh, the
+   laptop over https. So a clone on either machine works with that machine's
+   own credentials. The decisions still open are listed in the detailed
+   handoff: where the list comes from, where the clone happens, where the
+   panel lives, what happens when the machine is asleep.
+
+2. One colour per project, on every machine
+   Today a space's colour lives in `space.colors`, a shared value of the
+   machine's own core doc (~/.config/herdr-app/shared.json), keyed by the
+   space id. Space ids are different on the desktop and on the laptop, and a
+   space that is closed and re-created gets a new one, so the same project
+   wears a different colour on each machine and after each re-creation. The
+   user reads that as a bug: a project should look the same everywhere.
+   Six mods read that key today (herdr-spaces, herdr-agents, herdr-tabs,
+   herdr-pane, herdr-models, pungitore-panel) and all of them fall back to
+   the same teal. Open decisions: does the look travel inside the repository
+   it points at (a file committed with the project) or in a file of this
+   repository; is the colour of a worktree the colour of its repository; what
+   happens to a colour the user chose by hand. The cheapest first step is to
+   derive the colour from the repository name — no state, identical
+   everywhere — and let a chosen colour override it.
+
+3. A help tab for Pungitore
+   A tab in the right-hand column that explains the setup from inside the
+   window: what each plugin does, what /start, /next and /status answer, what
+   the Hard Rules are, what the Learning Loop does, what the words in
+   GLOSSARY.md mean, and which key does what. The shape already exists: the
+   Modelos panel (plugins/pungitore-herdr/mods/herdr-models) is a panel tab
+   with a recipe, and it is the fourth child of the `panel-body` stack in
+   workspace/layouts/herdr.json. Herdr also ships its own `help` mod (the
+   key bindings) and `run("app.help")` — the Pungitore tab is a different
+   thing: it explains this setup, not the keys. Open decisions: the content
+   is read from the repository's own docs (README.md, GLOSSARY.md,
+   docs/herdr-setup.md) at run time, or a copy that ships with the mod; what
+   it says when the repository is not on this machine.
+
+CONVENTIONS THAT MATTER HERE
+- Never commit on main. Branch, commit, PR, wait for the yes, merge.
+- TODO.md is changed only through the to-do tool:
+  plugins/pungitore-core/scripts/todo.sh add|done|list "<text>".
+- A decision that changes the design gets an ADR in docs/adr/, numbered
+  next (the last is 0037), one paragraph, past tense. A new word gets a line
+  in GLOSSARY.md.
+- Verify before reporting done: `claude plugin validate .`,
+  `claude plugin validate plugins/<name>/`, `herdr-app check` for the mod,
+  and .pungitore/verify.sh for the repository.
+- The plugin version is bumped before a change is pushed: the install cache
+  is keyed by version, so an unchanged version never re-fetches.

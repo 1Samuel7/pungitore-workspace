@@ -1,6 +1,6 @@
 {
   "name": "pungitore-herdr",
-  "version": "0.5.1",
+  "version": "0.9.1",
   "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core, and the panel mods and the Herdr setup they install.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
