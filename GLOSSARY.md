@@ -159,3 +159,14 @@ The folder under a machine's home where the person's projects live —
 `~/Downloads/PROJECTS` by default — and where a repository the Repository
 Picker clones lands.
 _Avoid_: work root, projects folder, home
+
+**Project Look**:
+The colour and the icon a project wears, wherever it is opened. It travels
+with the project, in its Look File, and it is the same on every machine.
+_Avoid_: theme, style, skin, palette
+
+**Look File**:
+The file inside a project that holds its Project Look — `.pungitore/look.json`,
+at the root of the checkout. It is committed with the project, so it travels
+where the project travels.
+_Avoid_: config, settings, manifest
