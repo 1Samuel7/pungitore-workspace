@@ -14,6 +14,22 @@ const PINNED = "herdr.pinned";
 
 const isPinned = (id) => (shared(PINNED) ?? []).includes(id);
 
+// The two ways a space is born: an empty one, and one made of a repository
+// of the person's own. The plus offers both, and remembers the machine the
+// person was on (ADR-0039).
+//
+// No machine at all means the header's plus: the space is born where the
+// work is happening, as it did before. A machine's own plus says that
+// machine, and this computer is said as null.
+function openReposMenu(machine) {
+  openOverlay({
+    mod: "herdr-repos",
+    kind: "popup",
+    props: { mode: "menu", ...(machine === undefined ? {} : { machine: machine ?? null }) },
+    width: 260,
+  });
+}
+
 function togglePin(id) {
   const list = shared(PINNED) ?? [];
   setShared(PINNED, list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -485,7 +501,7 @@ export default class Spaces extends View {
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
+            .on_click((_e, cx) => { cx.stop_propagation(); openReposMenu(m); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
@@ -877,7 +893,7 @@ export default class Spaces extends View {
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+          .on_click((_e, cx) => { cx.stop_propagation(); openReposMenu(undefined); }).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })

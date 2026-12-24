@@ -146,3 +146,16 @@ _Avoid_: test, scenario, check
 The check that decides whether an Eval Case passed: a rule about the reply, a check
 that a tool was called, or a model judging the reply against a rubric.
 _Avoid_: assertion, verifier, judge
+
+**Repository Picker**:
+The dialog that lists the person's own GitHub repositories and turns the chosen
+one into a space, on the machine the person chooses. A Repository Picker is
+born of a repository; a space that was born of one is opened again, never
+cloned twice.
+_Avoid_: panel, repo browser, repository list
+
+**Projects Root**:
+The folder under a machine's home where the person's projects live —
+`~/Downloads/PROJECTS` by default — and where a repository the Repository
+Picker clones lands.
+_Avoid_: work root, projects folder, home

@@ -28,6 +28,7 @@ run "the four Hard Rules" bash "$here/plugins/pungitore-core/scripts/test-guards
 run "the Learning Loop" bash "$here/plugins/pungitore-learning/scripts/test-learning.sh"
 run "the Herdr panel mods" node "$here/plugins/pungitore-herdr/scripts/test-mod.mjs"
 run "the sandboxed sessions" node "$here/plugins/pungitore-herdr/scripts/test-sandbox.mjs"
+run "the repositories of the bridge" node "$here/plugins/pungitore-herdr/scripts/test-repos.mjs"
 
 # The manifests are what the install reads, so a broken one is a broken
 # plugin. Validation is local and quick.
