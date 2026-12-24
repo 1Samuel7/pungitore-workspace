@@ -23,5 +23,5 @@
 - [x] A space wears the colour of its project (#18)
 - [x] The Look File of the project wins over the derived colour (#19)
 - [x] Choosing a colour writes the Look File, and the button commits that file alone (#20)
-- [ ] A repository opened by the Repository Picker wears its project colour (#21)
+- [x] A repository opened by the Repository Picker wears its project colour (#21)
 - [ ] A space on another machine says where its colour can be changed (#22)

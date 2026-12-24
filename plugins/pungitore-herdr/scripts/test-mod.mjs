@@ -143,6 +143,15 @@ let placeFails = null;
 // picker says when it is not.
 let desktopAway = false;
 
+// Whether the mock's host makes the space a mod asks for, as Herdr makes
+// it: the app knows about it from then on. The picker tests above want a
+// world where the space is not there yet — they put the spaces they need
+// there by hand — so the test says when the mock makes one.
+let makesSpaces = false;
+
+// The ids the mock gives the spaces it makes.
+let madeSpaces = 0;
+
 // The space the window is showing. Its folder is where its *next* terminal
 // starts, and it is not where the work is: the terminal sits in /repo/src,
 // and the repository's TODO.md is at /repo.
@@ -245,6 +254,13 @@ const REPOS = {
     top: "/home/marcos/PROJECTS/sanctuary",
     common: "/home/marcos/PROJECTS/sanctuary/.git",
     remote: "https://github.com/1Samuel7/sanctuary.git",
+  },
+  // The same repository, checked out in the projects root of the other
+  // machine: the machine the picker opens it on.
+  "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace": {
+    top: "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+    common: "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
   },
 };
 
@@ -551,6 +567,18 @@ const mockHerdr = {
   },
   run: (name, args) => {
     calls.run.push({ name, args });
+    // The space a mod asks for is made, as Herdr makes it: the app knows
+    // about it from then on.
+    if (makesSpaces && name === "space.new") {
+      spaces.push({
+        id: `s${100 + madeSpaces++}`,
+        name: args?.name ?? "",
+        folder: args?.folder ?? null,
+        machine: args?.machine || null,
+        active: false,
+        tabs: [],
+      });
+    }
     return null;
   },
   notify: (n) => {
@@ -1454,6 +1482,7 @@ try {
   // A machine that is not there is said in a sentence, and nothing is tried.
   desktopAway = true;
   const awayBefore = TEXT.length;
+  const awayMade = calls.run.filter((c) => c.name === "space.new").length;
   CLICKS[machineClicks]({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   elsewhere.render(cx);
@@ -1462,6 +1491,11 @@ try {
     "a machine that is not there is said in a sentence",
     away.some((s) => s.includes("no está conectada")),
     away.join(" | ").slice(0, 200),
+  );
+  check(
+    "and nothing is opened",
+    calls.run.filter((c) => c.name === "space.new").length === awayMade,
+    JSON.stringify(calls.run.filter((c) => c.name === "space.new")),
   );
   desktopAway = false;
 
@@ -1779,6 +1813,123 @@ try {
     "the pane header wears the colour of the space the pane lives in",
     paneWorn.some((c) => c.value === deepen(published.s1, 0.4)),
     JSON.stringify(paneWorn.slice(0, 10)),
+  );
+
+  // --- the repository the picker opens -------------------------------------
+  //
+  // The picker opens a repository as a space: the space is made where the
+  // checkout is, on the machine the person asked for. The colour of that
+  // space is the colour of its project, and it is the sidebar that resolves
+  // it — it asks git about every space it shows, and the space the picker
+  // made is one of them. The picker writes no colour of its own: what it
+  // gives the sidebar is the folder the checkout lives in, and from there
+  // the project is found (ADR-0041, ADR-0043, ADR-0045).
+  console.log("the repository the picker opens");
+
+  // From here on the mock makes the space a mod asks for, so that the
+  // sidebar has one to answer about.
+  makesSpaces = true;
+
+  overlayProps = { mode: "list", machine: "desktop", overlay: "ov9" };
+  const Opener = await load("herdr-repos");
+  const onDesktop = new Opener({});
+  onDesktop.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const openedBase = CLICKS.length;
+  onDesktop.render(cx);
+  // The repositories, newest first: the third one is the repository whose
+  // checkout sits in a folder that is not named after it.
+  const openRow = (row) => CLICKS[openedBase + row * 2];
+
+  openRow(2)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const madeSpace = spaces.find(
+    (s) => s.machine === "desktop" && s.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+  );
+  check(
+    "the picker makes the space where the checkout is",
+    !!madeSpace && madeSpace.name === "pungitore-workspace",
+    JSON.stringify(spaces.map((s) => [s.id, s.name, s.folder, s.machine])),
+  );
+
+  // The sidebar asks git about the space the picker made, and finds its
+  // project the way it finds every space's.
+  sidebar.checkNew(cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const openedRowBefore = COLORS.length;
+  sidebar.render(cx);
+  const openedWorn = COLORS.slice(openedRowBefore);
+  const publishedOpened = calls.writes.filter((w) => w.key === "space.colors").pop()?.value ?? {};
+
+  check(
+    "a repository opened by the picker wears the colour of its project",
+    publishedOpened[madeSpace?.id] === colour("pungitore-workspace"),
+    JSON.stringify(publishedOpened),
+  );
+  check(
+    "and not the teal the mods fall back to",
+    !!publishedOpened[madeSpace?.id] && publishedOpened[madeSpace.id] !== "#22a99a",
+    JSON.stringify(publishedOpened),
+  );
+  check(
+    "the picker and the sidebar agree about the colour of the same repository",
+    // The picker names the space after the repository; the sidebar colours
+    // it after the repository its remote names. The folder it sits in
+    // decides nothing.
+    publishedOpened[madeSpace?.id] === colour("pungitore-workspace") &&
+      publishedOpened[madeSpace.id] !== colour("PungitoreWorkspace"),
+    JSON.stringify([publishedOpened[madeSpace?.id], colour("pungitore-workspace"), colour("PungitoreWorkspace")]),
+  );
+  check(
+    "a repository opened on the other machine wears the same colour as the same repository opened on this one",
+    publishedOpened[madeSpace?.id] === published.s3 && published.s3 === colour("pungitore-workspace"),
+    JSON.stringify([publishedOpened[madeSpace?.id], published.s3]),
+  );
+  check(
+    "and the project of that space is looked for where the space lives",
+    calls.exec.some(
+      (c) =>
+        c.command === "cat" &&
+        c.options?.on === "desktop" &&
+        String((c.args ?? [])[0]).startsWith("/home/marcos/Downloads/PROJECTS/PungitoreWorkspace"),
+    ),
+    JSON.stringify(calls.exec.filter((c) => c.command === "cat").map((c) => [c.args, c.options])),
+  );
+  check(
+    "the row of the space the picker made wears the colour of the project",
+    openedWorn.some((c) => c.value === deepen(colour("pungitore-workspace"), 0.34)),
+    JSON.stringify(openedWorn.slice(0, 10)),
+  );
+  check(
+    "opening a repository changes no other space's colour",
+    Object.entries(published).every(([id, c]) => publishedOpened[id] === c),
+    JSON.stringify([published, publishedOpened]),
+  );
+
+  // The repository is opened again: the space that is already open is
+  // brought to the front, and no second space is made for it.
+  const openedBefore = calls.run.filter(
+    (c) => c.name === "space.new" && c.args.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+  ).length;
+  openRow(2)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the space that is already open is brought to the front",
+    calls.run.some((c) => c.name === "space.select" && c.args.id === madeSpace?.id),
+    JSON.stringify(calls.run.filter((c) => c.name.startsWith("space."))),
+  );
+  check(
+    "and no second space is made for it",
+    calls.run.filter(
+      (c) => c.name === "space.new" && c.args.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+    ).length === openedBefore,
+    JSON.stringify(calls.run.filter((c) => c.name === "space.new")),
+  );
+  check(
+    "and it still wears the colour of its project",
+    publishedOpened[madeSpace?.id] === colour("pungitore-workspace"),
+    JSON.stringify(publishedOpened),
   );
 
   // --- the look dialog ----------------------------------------------------
