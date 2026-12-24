@@ -20,3 +20,8 @@
 - [ ] Herdr talks to GitHub: pick a repository from the user's own GitHub profile and open it as a space on any machine — the desktop or the laptop — cloning it there when it is missing, and starting a session in it.
 - [ ] Spaces, folders and repositories wear the same colour on every machine. The colour of a space lives in the machine's own shared state under a space id that differs on the desktop and on the laptop, so the same project wears a different colour on each. Decide where a space's look travels — in the repository it points at, or derived from the name — and make every mod read it from there.
 - [ ] A help tab in Herdr that explains Pungitore: the skills of each plugin, the orientation commands, the workflow, the Learning Loop and the vocabulary, so the setup can be learned from inside the window instead of from the README.
+- [ ] A space wears the colour of its project (#18)
+- [ ] The Look File of the project wins over the derived colour (#19)
+- [ ] Choosing a colour writes the Look File, and the button commits that file alone (#20)
+- [ ] A repository opened by the Repository Picker wears its project colour (#21)
+- [ ] A space on another machine says where its colour can be changed (#22)
