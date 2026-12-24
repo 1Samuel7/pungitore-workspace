@@ -19,7 +19,7 @@
 - [x] The Herdr panel has no place to pick a model profile: a session's model, effort and context window are only visible from inside the session, and MiniMax charges the window on every turn. Give the panel a 'Modelos' tab that lists the profiles and can open a session with one or change the session in front, with one window per model in the settings (ADR-0037).
 - [x] Herdr talks to GitHub: pick a repository from the user's own GitHub profile and open it as a space on any machine — the desktop or the laptop — cloning it there when it is missing, and starting a session in it.
 - [x] Spaces, folders and repositories wear the same colour on every machine. The colour of a space lives in the machine's own shared state under a space id that differs on the desktop and on the laptop, so the same project wears a different colour on each. Decide where a space's look travels — in the repository it points at, or derived from the name — and make every mod read it from there.
-- [ ] A help tab in Herdr that explains Pungitore: the skills of each plugin, the orientation commands, the workflow, the Learning Loop and the vocabulary, so the setup can be learned from inside the window instead of from the README.
+- [x] A help tab in Herdr that explains Pungitore: the skills of each plugin, the orientation commands, the workflow, the Learning Loop and the vocabulary, so the setup can be learned from inside the window instead of from the README.
 - [x] A space wears the colour of its project (#18)
 - [x] The Look File of the project wins over the derived colour (#19)
 - [x] Choosing a colour writes the Look File, and the button commits that file alone (#20)
