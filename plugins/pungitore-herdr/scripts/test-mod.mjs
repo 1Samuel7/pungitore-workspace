@@ -219,6 +219,8 @@ const REPOS = {
     common: "/repo-plain/.git",
     remote: "https://github.com/1Samuel7/obsidian-vault.git",
   },
+  // "/folder-look" is in no REPOS on purpose: it is a folder that is not a
+  // repository, and its Look File lives in the folder itself.
   // A checkout on the other machine.
   "/home/marcos/PROJECTS/sanctuary": {
     top: "/home/marcos/PROJECTS/sanctuary",
@@ -235,6 +237,9 @@ const LOOKS = {
   "/repo-look-branch/.pungitore/look.json": '{"color":"#5b8def","icon":"svg:server"}',
   // A file that cannot be parsed.
   "/repo-broken/.pungitore/look.json": '{"color":"#c060d8", "icon":',
+  // The Look File of a folder that is not a repository: it lives in the
+  // folder itself.
+  "/folder-look/.pungitore/look.json": '{"color":"#b0895c","icon":"📦"}',
   "/home/marcos/PROJECTS/sanctuary/.pungitore/look.json": '{"color":"#d9649a","icon":"🌊"}',
 };
 
@@ -1462,6 +1467,10 @@ try {
     id: "s13", name: "sanctuary", folder: "/home/marcos/PROJECTS/sanctuary", machine: "desktop",
     active: false, tabs: [],
   });
+  spaces.push({
+    id: "s14", name: "folder", folder: "/folder-look", machine: null,
+    active: false, tabs: [],
+  });
 
   const sidebarModule = await loadModule("herdr-spaces");
   const sidebar = new sidebarModule.default({});
@@ -1662,6 +1671,23 @@ try {
     "a branch without a Look File falls back to the derived colour",
     published.s6 === colour("pungitore-workspace"),
     JSON.stringify(published),
+  );
+
+  // A folder that is not a repository has its Look File in the folder.
+  check(
+    "a folder that is not a repository has its Look File in the folder",
+    published.s14 === "#b0895c",
+    JSON.stringify(published),
+  );
+  check(
+    "the Look File of a folder is read in the folder",
+    readLook.some((c) => (c.args ?? []).includes("/folder-look/.pungitore/look.json")),
+    JSON.stringify(readLook.map((c) => c.args)),
+  );
+  check(
+    "the icon of a folder is published too",
+    publishedIcons.s14 === "📦",
+    JSON.stringify(publishedIcons),
   );
 
   // A space on another machine has its Look File read there.
