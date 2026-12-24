@@ -3,14 +3,18 @@
 The **To-dos** panel: the third tab of the right-hand column, next to Files and
 Changes. It shows the to-dos of the space the window is showing, in two lists.
 
-**This repository** is the open to-dos of the repository the space works in,
-mirrored from its `TODO.md` — the truth the agent works from. **Quick to-dos**
-are the ones you type by hand, kept by Herdr and not written into the
-repository: a session refines one of them and writes the deeper to-do into
-`TODO.md`.
+**This repository** is the star map of the open to-dos of the repository the
+space works in, mirrored from its `TODO.md` — the truth the agent works from:
+every open to-do is a star, and the to-dos that link to each other sit together
+in a constellation (ADR-0052). **Quick to-dos** are the ones you type by hand,
+kept by Herdr and not written into the repository: a session refines one of
+them and writes the deeper to-do into `TODO.md`.
 
-Clicking either kind of to-do opens it in a dialog, where it can be read and
-changed before it goes out as the first message of a new session.
+Hovering a star says the whole of the to-do at once. Clicking a star opens its
+menu — send it to the chat in the confirmation dialog, edit it, drop it, or
+move it to the top or bottom of the priority through the to-do tool. Clicking a
+quick to-do opens the confirmation dialog too, where it can be read and changed
+before it goes out as the first message of a new session.
 
 ![Pungitore panel](preview.png)
 
@@ -32,14 +36,29 @@ changed before it goes out as the first message of a new session.
   The dot is green `#3fae6a` for working, amber for blocked, blue for done and
   grey for idle; an unknown status falls back to `theme().dim`, and an agent
   reported as `error` is drawn in the blocked colour.
-- Then the open to-dos, at most six. Each is a row with 8px of side padding
-  and 3px above and below, rounded 5px, that turns `theme().hover` under the
-  pointer. Its marker is `▶` in 11px `theme().accent` for the first one and
-  `·` in 11px `theme().dim` for the rest; its text is 11.5px,
-  `theme().foreground` for the first one and `theme().muted` for the rest.
-- Under the to-dos, `+N more` in 10.5px `theme().dim` when the repository has
-  more than six open ones, and `N done` in the same style when its `TODO.md`
-  has ticked boxes.
+- Then the **star map**: every open to-do is a star, in the order the file
+  keeps them. A star is a row with 8px of side padding and 4px above and below,
+  rounded 6px, filled with `theme().raised` (and `theme().selected` when the
+  star is picked), holding a `✦` mark in 11px `theme().accent` for the first
+  one and `theme().dim` for the rest, and the text in 11.5px — `theme().foreground`
+  for the first one, `theme().muted` for the rest, truncated with an ellipsis.
+  To-dos linked to each other are drawn inside one constellation box: a
+  `v_flex` with 5px of padding, 3px between its stars, rounded 8px, a 1px
+  `theme().border` border and the `theme().popover` background. A star with no
+  link sits on its own.
+- Each star carries a `HoverCard` with `open_delay(0)`, `close_delay(0)` and
+  `anchor("right_center")` holding the whole to-do, at 11px in
+  `theme().foreground`, at most 240px wide.
+- A picked star opens the **menu card** under the map: 6px of padding, 5px
+  between the parts, rounded 8px, a 1px `theme().accent` border and the
+  `theme().raised` background. It repeats the to-do in 11px `theme().muted`,
+  then a row of buttons — **Send to chat** (filled `theme().solid`), **Edit**,
+  **Close** — and, when not editing, a second row — **Top**, **Bottom** and
+  **Drop** (the words of Drop in `theme().blocked`). In an edit, the row holds
+  the field (28px tall, rounded 6px, `theme().input` border, `theme().background`
+  fill) and **Save** and **Cancel** instead of Edit.
+- `N done` in 10.5px `theme().dim` under the map when its `TODO.md` has ticked
+  boxes.
 - **Quick to-dos** — a second heading, in 12.5px semibold `theme().foreground`,
   with "yours, kept in Herdr" in 10.5px `theme().dim` at the right. Under it:
   - one row per quick to-do, at least 28px tall, 8px of side padding, rounded
@@ -92,15 +111,35 @@ changed before it goes out as the first message of a new session.
   clicking the `✕` removes it. Nothing is sent by any of them.
 - **Typing a new to-do and pressing Enter adds it to the space's list.** The
   field takes the keyboard while it has the focus, and Esc gives it back.
-- **Clicking an open to-do does not start anything.** It opens the
-  `pungitore-confirm` dialog — a 520x260 one, over the window — with the
-  to-do already written in the box, the repository's name in the line above it,
-  and a Send and a Cancel button. The text can be changed there; Enter sends
-  it, Esc or Cancel sends nothing. Sending it starts `claude` in that space,
-  in that repository's folder, with the text as the agent's first message, and
-  a notification names the repository and repeats the message.
-- **The `▶` marks the first open to-do as the next action.** It is a marker,
-  not a filter: clicking any to-do opens that one.
+- **A star is picked, then its menu acts on it.** Clicking a star selects it
+  and opens the inline menu card under the map; closing the menu clears the
+  selection. **Send to chat** opens the `pungitore-confirm` dialog — a 520x260
+  one, over the window — with the to-do already written in the box, the
+  repository's name in the line above it, and a Send and a Cancel button. The
+  text can be changed there; Enter sends it, Esc or Cancel sends nothing.
+  Sending it starts `claude` in that space, in that repository's folder, with
+  the text as the agent's first message, and a notification names the
+  repository and repeats the message.
+- **Edit, Top, Bottom and Drop write through the to-do tool.** They run
+  `bash <newest pungitore-core>/scripts/todo.sh --project <repository> <verb>`
+  with `edit "<old>" "<new>"`, `top "<text>"`, `bottom "<text>"` or
+  `remove "<text>"`, wait for it, and re-read `TODO.md`; a refusal is shown in
+  the menu card in `theme().blocked` and leaves the menu open. In an edit the
+  field is prefilled with the to-do; Save is a no-op when the text is empty or
+  unchanged.
+- **A space on another machine is read, not written.** The map is read from
+  the space's machine over Herdr; its menu offers only **Send to chat** and
+  **Close**, with a line saying the space lives on that machine, because the
+  to-do tool can only write the machine the panel is on.
+- **The links are indented arrow lines.** A line matching
+  `^\s+→\s+(.*\S)\s*$` directly under a to-do belongs to it; both to-dos must
+  be open in the file for the edge to appear. Links are undirected
+  (ADR-0051); the constellations are the connected groups, laid out
+  deterministically in file order with no animation, so the same `TODO.md`
+  always paints the same map.
+- **The first open to-do is the next action.** Its `✦` is in `theme().accent`
+  and its text in `theme().foreground`; the others are dimmer. It is a
+  marker, not a filter: every star can be picked.
 - **The panel reads what Herdr knows about the space:** its folder, its branch
   and its agents. It never asks git anything itself.
 - **The colour is the space's own.** It comes from `shared("space.colors")`,
@@ -127,11 +166,15 @@ changed before it goes out as the first message of a new session.
   for the agents in the space, `readTextFile()` to read the `TODO.md`,
   `shared("space.colors")` for the colour of the space, `shared("herdr.notes")`
   for the quick to-dos, `setShared()` to write them, `openOverlay()` to open
-  the confirmation dialog, `theme()` for the colours, and `checking()` to stand
-  down during `herdr-app check`.
-- The gpui pieces it uses: `InputState.new({placeholder})` and `Input.new(state)`
-  from `gpui-base` for the field, a focus handle with `track_focus` for the
-  keyboard, and `cx.timer.every(5000, …)` for the poll.
+  the confirmation dialog, `exec()` to run the to-do tool, `theme()` for the
+  colours, and `checking()` to stand down during `herdr-app check`.
+- The gpui pieces it uses: `InputState.new({value, placeholder})` and
+  `Input.new(state)` from `gpui-base` for the quick field and the edit field,
+  `HoverCard` for the star's description, a focus handle with `track_focus`
+  for the keyboard, and `cx.timer.every(5000, …)` for the poll.
+- The to-do tool is found the way the Learning Loop's script is: under
+  `~/.claude/plugins/cache/pungitore-workspace/pungitore-core/<version>/scripts/todo.sh`,
+  the newest installed version, with `fs.exists`.
 - The dialog it opens is a mod of its own: `mods/pungitore-confirm`.
 - Its art: the shipped `mods/workspace-chrome/check.svg` and `x.svg`, and the
   drawn marks: the `▶` and `·` markers are text, the status dot is a 7px
@@ -149,8 +192,8 @@ changed before it goes out as the first message of a new session.
   allows leading whitespace, so an indented sub-item counts as a top-level
   open to-do and takes a slot of its own. A line written as `[ ]` with no `-`
   or `*` in front is not seen at all.
-- **Six to-dos is all you get.** The rest are counted in "+N more" and cannot
-  be opened from here — go to the repository's `TODO.md`.
+- **Every open to-do is drawn.** There is no cut-off: the map shows all of
+  them, in file order, with the panel scrolling when they do not fit.
 - **The to-do is a proposal, not an order.** Nothing is sent until the dialog
   is sent, and the text that goes out is the edited one, not the one in
   `TODO.md`. `TODO.md` is never rewritten: what is sent is not ticked off
@@ -159,10 +202,14 @@ changed before it goes out as the first message of a new session.
   starts it in the space's folder. The dialog is the only confirmation; after
   it, the session is a tab like any other, and closing it is on you.
 - **The branch is Herdr's, not git's:** no branch, nothing shown.
-- **The panel cannot edit `TODO.md`.** It can reorder nothing and mark
-  nothing there: the repository's file is the only place that changes. A quick
-  to-do's tick is the panel's own, in Herdr's store, and says nothing about
-  the repository.
+- **The panel writes `TODO.md` only through the to-do tool.** Edit, Top,
+  Bottom and Drop call `todo.sh`, never the file; marking a to-do done is still
+  a command in the answer or a chat message. A quick to-do's tick is the
+  panel's own, in Herdr's store, and says nothing about the repository.
+- **A remote space cannot be written from here.** The to-do tool runs on this
+  machine; on another machine the menu keeps the actions in the chat.
+- **The map has no physics.** Nothing moves between redraws, and there are no
+  timers of its own: the map follows the every-five-seconds read of `TODO.md`.
 - **The quick to-dos share the old notes store.** The key `herdr.notes` still
   holds a `global` list, which the panel does not show: the two lines that
   used to be seeded there ("Easier integration with 'matt's skills'" and
@@ -191,6 +238,13 @@ changed before it goes out as the first message of a new session.
   repository name, with the dot in that status's colour.
 - Editing the repository's `TODO.md` while the panel is open changes what the
   panel shows within five seconds, with no reload.
+- Linked open to-dos are drawn in one constellation box; an unlinked to-do is
+  a star on its own; hovering a star shows the whole to-do at once.
+- Clicking a star opens its menu card, not the confirmation dialog; Send opens
+  the dialog with the to-do; Edit, Top, Bottom and Drop run `todo.sh` with the
+  matching verb and re-read the file; Close clears the menu.
+- A space on another machine shows the map but offers only Send and Close in
+  the menu, with the line naming the machine.
 - Typing a to-do in the field and pressing Enter puts it in the list under
   "Quick to-dos"; clicking its box ticks it and clicking the `✕` takes it
   away; switching to another space and back shows the same list.

@@ -29,7 +29,7 @@ when you build it, and how you know it works.
 | [`herdr-menu`](../plugins/pungitore-herdr/mods/herdr-menu) | The space context menu: rename, pin, icon and colour, a new session | [recipe](../plugins/pungitore-herdr/mods/herdr-menu/RECIPE.md) |
 | [`herdr-look`](../plugins/pungitore-herdr/mods/herdr-look) | The dialog that gives a space its icon and its colour | [recipe](../plugins/pungitore-herdr/mods/herdr-look/RECIPE.md) |
 | [`herdr-panel`](../plugins/pungitore-herdr/mods/herdr-panel) | The popup that picks the theme, the one that shows the plan's usage, and the one that lists the lessons waiting for a decision | [recipe](../plugins/pungitore-herdr/mods/herdr-panel/RECIPE.md) |
-| [`pungitore-panel`](../plugins/pungitore-herdr/mods/pungitore-panel) | The to-do panel: the shown space's repository to-dos, mirrored from its `TODO.md`, and the quick to-dos typed by hand | [recipe](../plugins/pungitore-herdr/mods/pungitore-panel/RECIPE.md) |
+| [`pungitore-panel`](../plugins/pungitore-herdr/mods/pungitore-panel) | The to-do panel: the star map of the shown space's repository to-dos, mirrored from its `TODO.md`, with the linked constellations, the star menu and the quick to-dos typed by hand | [recipe](../plugins/pungitore-herdr/mods/pungitore-panel/RECIPE.md) |
 | [`pungitore-confirm`](../plugins/pungitore-herdr/mods/pungitore-confirm) | The dialog a to-do opens: the message can be changed before it goes out, and the session it starts is sandboxed | [recipe](../plugins/pungitore-herdr/mods/pungitore-confirm/RECIPE.md) |
 | [`herdr-models`](../plugins/pungitore-herdr/mods/herdr-models) | The Modelos panel: the model profiles, what a session costs, and the two ways to use one | [recipe](../plugins/pungitore-herdr/mods/herdr-models/RECIPE.md) |
 | [`herdr-pungitore`](../plugins/pungitore-herdr/mods/herdr-pungitore) | The Pungitore menu: the commands of the setup and the skills of Matt Pocock, each one a button that writes itself into the terminal | [recipe](../plugins/pungitore-herdr/mods/herdr-pungitore/RECIPE.md) |
@@ -62,10 +62,12 @@ the plugin installs (ADR-0029).
 The To-dos panel is the third tab of the right-hand column, and it holds two
 lists about the space in front:
 
-- **This repository** — the open to-dos of the repository the space works in,
-  read from its `TODO.md`. That file is the truth: the panel mirrors it, and
-  clicking a to-do opens it in a dialog, where it can be read and changed
-  before it goes out as the first message of a new session.
+- **This repository** — the star map of the open to-dos of the repository the
+  space works in, read from its `TODO.md`. That file is the truth: the panel
+  mirrors it. Every open to-do is a star; to-dos linked with an indented `→`
+  line sit together in a constellation. Hovering a star shows the whole to-do;
+  clicking it opens a menu that sends it to the chat dialog, edits it, drops it
+  or moves it to the top or bottom through the to-do tool.
 - **Quick to-dos** — what you type by hand, kept by Herdr and not written into
   the repository. A quick to-do is a seed: a session refines it and writes the
   deeper to-do into the repository's `TODO.md`.
