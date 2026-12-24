@@ -154,7 +154,7 @@ export default class Tabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // The to-do panel is part of this setup, so it is always there: the list
     // of panel buttons the welcome writes does not decide it.
-    const enabled = [...new Set([...(shared("workspace.panels") ?? ["files", "changes"]), "todos"])];
+    const enabled = [...new Set([...(shared("workspace.panels") ?? ["files", "changes"]), "todos", "models"])];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -176,6 +176,7 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .when(enabled.includes("todos"), el => el.child(panelButton("todos", "To-dos", "mods/workspace-chrome/circle-check.svg")))
+      .when(enabled.includes("models"), el => el.child(panelButton("models", "Modelos", "mods/herdr-models/model.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/herdr-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/herdr-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/herdr-tabs/win-close.svg").size(16) : svg("mods/herdr-pane/close.svg").size(13), () => run("window.close"))));

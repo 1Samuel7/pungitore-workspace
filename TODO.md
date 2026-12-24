@@ -15,3 +15,13 @@
 - [x] Combine the Herdr repository (pungitore-herdr: the mods, the layout, the themes) and this plugin repository (pungitore: the Claude Code plugins) into one repository, so the two halves of the same project live together and are versioned together
 - [x] The Herdr panel's Learning Loop check called fs.access, which Herdr's fs does not have: the throw was read as 'not installed', so the 19 staged lessons could not be run from the panel. Use fs.exists, and hold the mods to Herdr's fs surface in the suite.
 - [ ] The user has not been taught what the sandboxed sessions are: why the sandbox lives in the wrapper and not in Herdr's runtime, what --worktree and the settings layer do, what the sandbox does and does not confine (the Write and Edit tools are not confined; hc does not run inside it), and how to start a session that is sandboxed. Dedicate some time to teaching it.
+- [x] Show the model and the effort of the session in front on the pane's header, so the space in front always says what it is running on
+- [x] The Herdr panel has no place to pick a model profile: a session's model, effort and context window are only visible from inside the session, and MiniMax charges the window on every turn. Give the panel a 'Modelos' tab that lists the profiles and can open a session with one or change the session in front, with one window per model in the settings (ADR-0037).
+- [ ] Herdr talks to GitHub: pick a repository from the user's own GitHub profile and open it as a space on any machine — the desktop or the laptop — cloning it there when it is missing, and starting a session in it.
+- [ ] Spaces, folders and repositories wear the same colour on every machine. The colour of a space lives in the machine's own shared state under a space id that differs on the desktop and on the laptop, so the same project wears a different colour on each. Decide where a space's look travels — in the repository it points at, or derived from the name — and make every mod read it from there.
+- [ ] A help tab in Herdr that explains Pungitore: the skills of each plugin, the orientation commands, the workflow, the Learning Loop and the vocabulary, so the setup can be learned from inside the window instead of from the README.
+- [x] A space wears the colour of its project (#18)
+- [x] The Look File of the project wins over the derived colour (#19)
+- [x] Choosing a colour writes the Look File, and the button commits that file alone (#20)
+- [x] A repository opened by the Repository Picker wears its project colour (#21)
+- [x] A space on another machine says where its colour can be changed (#22)

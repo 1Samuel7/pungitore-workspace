@@ -13,6 +13,7 @@ const path = require("node:path");
 
 const { Herdr, HerdrUnavailable } = require("./herdr");
 const { flags: sandboxFlags } = require("./sandbox");
+const { listRepositories, placeRepository, spacesOf, spaceFor, appCommand } = require("./repos");
 
 const SERVER_NAME = "pungitore-herdr";
 const SERVER_VERSION = "0.2.0";
@@ -155,6 +156,107 @@ const TOOLS = [
     },
   },
   {
+    name: "herdr_repo",
+    description:
+      "The person's own GitHub repositories, and the space one of them becomes. " +
+      "With no name it lists them; with a name it opens that one as a space in Herdr, " +
+      "cloning it into the projects root when the machine does not have it yet. " +
+      "The script the dialog uses decides where a repository lands, so the two agree.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description: "The repository to open. Leave it out to list the repositories.",
+        },
+        machine: {
+          type: "string",
+          description: "The machine the space will live on. Leave it out for this computer.",
+        },
+        session: {
+          type: "boolean",
+          description: "Start a Claude Code session in the space. Defaults to false.",
+        },
+      },
+    },
+    handler: async (args) => {
+      const exec = async ({ argv, line, on, timeout }) => {
+        const params = {};
+        if (argv) params.argv = argv;
+        if (line) params.line = line;
+        if (on) params.on = on;
+        if (timeout) params.timeout = timeout;
+        const result = await herdr.call("machine.exec", params);
+        return { code: result.code ?? 0, stdout: decode(result.stdout) };
+      };
+      const machine = typeof args.machine === "string" && args.machine ? args.machine : null;
+
+      if (!args.name) {
+        const answer = await listRepositories(exec);
+        if (answer.error) {
+          return { repositories: [], error: "gh could not read the list of repositories." };
+        }
+        return { repositories: answer.list };
+      }
+
+      // The spaces that are already open: a repository that is open somewhere
+      // is opened again, and not cloned a second time (ADR-0042).
+      let open = new Map();
+      try {
+        const listed = await herdr.call("terminal.list", {});
+        open = spacesOf(listed.terminals || []);
+      } catch {
+        open = new Map();
+      }
+
+      const where = await placeRepository(exec, args.name, machine, [...open.keys()]);
+      if (where.error) {
+        return {
+          repository: args.name,
+          opened: false,
+          error: REPO_FAILURES[where.error] || "The repository did not open.",
+        };
+      }
+
+      const known = spaceFor(open, where.folder);
+      if (known) {
+        const reused = args.session
+          ? await appCommand("tab.new", {
+              name: "Claude",
+              space: known.id,
+              folder: known.folder,
+              argv: ["claude"],
+            })
+          : await appCommand("space.select", { id: known.id });
+        return {
+          repository: args.name,
+          folder: where.folder,
+          machine: machine || null,
+          session: Boolean(args.session),
+          opened: reused.ok,
+          reused: true,
+          error: reused.ok ? null : reused.error || "Herdr did not open the space.",
+        };
+      }
+
+      const spec = { name: args.name, folder: where.folder };
+      if (machine) spec.machine = machine;
+      if (args.session) {
+        spec.tab = "Claude";
+        spec.argv = ["claude"];
+      }
+      const made = await appCommand("space.new", spec);
+      return {
+        repository: args.name,
+        folder: where.folder,
+        machine: machine || null,
+        session: Boolean(args.session),
+        opened: made.ok,
+        error: made.ok ? null : made.error || "Herdr did not make the space.",
+      };
+    },
+  },
+  {
     name: "herdr_doc_get",
     description:
       "Read Herdr's shared document by name. The bridge keeps the to-do mirror and the workflow state there.",
@@ -193,6 +295,26 @@ const TOOLS = [
     },
   },
 ];
+
+// What went wrong while opening a repository, said in a sentence.
+const REPO_FAILURES = {
+  "missing-gh": "There is no gh on that machine.",
+  taken: "The folder of that repository is there and it is not a checkout of it.",
+  clone: "The repository could not be cloned.",
+  scan: "It could not be said where the repository is.",
+  machine: "That machine could not be reached.",
+  "bad-request": "That name is not a repository name.",
+};
+
+// What a program wrote, in plain text. The core answers in base64.
+function decode(value) {
+  if (!value) return "";
+  try {
+    return Buffer.from(String(value), "base64").toString("utf8");
+  } catch {
+    return "";
+  }
+}
 
 // The command line a session starts with.
 //
