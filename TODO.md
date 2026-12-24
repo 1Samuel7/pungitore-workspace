@@ -27,3 +27,6 @@
 - [x] A space on another machine says where its colour can be changed (#22)
 - [x] The panel carries an Ayuda tab that explains the setup from inside the window: the three plugins, the orientation commands, the Hard Rules and the Learning Loop, in a short Spanish guide that travels with the mod (#27)
 - [x] The guide that travels with the mod does not go stale behind the panel: the suite holds the help mod and checks the names the guide uses against the repository's own inventory (#28)
+- [ ] A star map for the to-dos: every to-do is a star and the ones that need each other form a constellation. Hovering a star says what it is about; clicking it opens the menu that sends it to the chat, edits it afterwards, drops it or reorders it by priority.
+- [ ] The to-do data carries the links between to-dos (a spec, its tickets, the review of the change), so the orchestrator agent reads the constellations and not only the list.
+- [ ] A grill session leaves the constellations it produced: the specs and the tickets it settled become linked stars in the to-do map.

@@ -14,25 +14,25 @@
 // Run it: node plugins/pungitore-herdr/scripts/test-mod.mjs
 
 import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readFileSync, readdirSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODS = join(HERE, "..", "mods");
 
-// The repository itself: the guide is checked against what this repository
+// The repository itself: the menu is checked against what this repository
 // holds, so the names in it cannot go stale behind the panel.
 const REPO = join(HERE, "..", "..", "..");
 
-// The guide that travels with the mod: the file the panel reads. It is read
-// here and not imported, so a guide that is missing is a failing check and
+// The menu that travels with the mod: the file the panel reads. It is read
+// here and not imported, so a menu that is missing is a failing check and
 // not a crash of the suite.
-let GUIDE = "";
+let MENU = "";
 try {
-  GUIDE = readFileSync(join(MODS, "herdr-help", "guia.txt"), "utf8");
+  MENU = readFileSync(join(MODS, "herdr-pungitore", "menu.json"), "utf8");
 } catch {
-  GUIDE = "";
+  MENU = "";
 }
 
 let failures = 0;
@@ -66,6 +66,7 @@ const TEXT = []; // every string the view would show
 const CLICKS = []; // every click handler the view installed
 const CLICK_IDS = []; // the id of the element each handler belongs to
 const COLORS = []; // every colour the view would paint with
+const TOOLTIPS = []; // every tooltip the view hung on an element
 
 // The handler of the button with that id, from that point on. A mod that
 // draws the same button twice (in two dialogs, say) is told apart by where
@@ -128,6 +129,12 @@ function element(label) {
           return proxy;
         };
       }
+      if (prop === "tooltip") {
+        return (text) => {
+          TOOLTIPS.push({ id: currentId, text: String(text) });
+          return proxy;
+        };
+      }
       if (prop === "bg" || prop === "text_color") {
         return (value) => {
           COLORS.push({ prop, value });
@@ -140,7 +147,7 @@ function element(label) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [] };
+const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -156,9 +163,9 @@ const GH_LIST = JSON.stringify([
 // says when it cannot.
 let ghFails = false;
 
-// Whether the guide that travels with the mod is there. The test takes it
-// away to see what the Ayuda panel says when there is nothing to read.
-let guideMissing = false;
+// Whether the menu that travels with the mod is there. The test takes it
+// away to see what the Pungitore panel says when there is nothing to read.
+let menuMissing = false;
 
 // What the shared script answers when it cannot do its work: the test makes
 // it say "there is no gh here" to see what the picker says about that.
@@ -343,6 +350,7 @@ const theme = {
   done: "#0f0", idle: "#888", unknown: "#777",
   solid: "#0af", solid_foreground: "#fff", raised: "#222", input: "#333",
   popover: "#111", background: "#000",
+  chrome: "#181818", selected: "#242424", border: "#2a2a2a",
 };
 
 
@@ -405,10 +413,10 @@ const mockHerdr = {
     calls.readOn.push(options?.on ?? null);
     // A file on the disk: the Look File of a project, or one a mod wrote.
     if (path in fileStore) return fileStore[path];
-    // The guide that travels with the mod: the Ayuda panel reads it from the
-    // mod's own folder in Herdr's app home.
-    if (path === "/home/u/.config/herdr-app/mods/herdr-help/guia.txt") {
-      return guideMissing ? null : GUIDE;
+    // The menu that travels with the mod: the Pungitore panel reads it from
+    // the mod's own folder in Herdr's app home.
+    if (path === "/home/u/.config/herdr-app/mods/herdr-pungitore/menu.json") {
+      return menuMissing ? null : MENU;
     }
     if (path === "/repo/TODO.md") {
       return "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n";
@@ -836,6 +844,11 @@ try {
     },
     notify: () => {},
     focus_handle: () => ({ focus: () => {} }),
+    // What the panel puts on the clipboard: the command that is about to go
+    // into the terminal.
+    write_to_clipboard: (text) => {
+      calls.clipboard.push(String(text));
+    },
     // The Herdr panel starts its reads with a spawn, and a click stops the
     // click from carrying on to whatever is behind it.
     spawn: (fn) => {
@@ -1140,107 +1153,190 @@ try {
     shellAfter.join(" | ").slice(0, 200),
   );
 
-  // --- the help mod -------------------------------------------------------
+  // --- the Pungitore menu --------------------------------------------------
   //
-  // The Ayuda tab: a short guide that travels inside the mod, so the tab is
-  // never empty — with or without a checkout of the repository (ADR-0046).
-  // The suite holds the mod, and it holds the guide: the names the guide
-  // uses are checked against the repository's own inventory, so the panel
-  // cannot keep showing a name the repository no longer has (ADR-0047).
-  console.log("the help mod");
+  // The fifth tab of the right-hand column: the commands of this setup and
+  // the skills of Matt Pocock's plugin, each one a button that says what it
+  // does when the pointer rests on it, and a click that writes the command
+  // into the terminal in front without sending it (ADR-0048). The menu
+  // travels inside the mod, so the tab is never empty — with or without a
+  // checkout of the repository (ADR-0046). The suite holds the mod, and it
+  // holds the menu: the names the menu uses are checked against the
+  // repository's own inventory, so the panel cannot keep showing a command
+  // that is no longer there (ADR-0047).
+  console.log("the Pungitore menu mod");
 
-  // The guide is read again from time to time: the mod asks for it on a
+  // The menu is read again from time to time: the mod asks for it on a
   // timer of its own, so an edit to it is picked up without a restart.
   const TIMERS = [];
-  const helpCx = {
+  const menuCx = {
     ...cx,
     timer: {
       every: (ms) => {
         TIMERS.push(ms);
         return {};
       },
-      after: (ms, handler) => setTimeout(() => handler(helpCx), ms ?? 0),
+      after: (ms, handler) => setTimeout(() => handler(menuCx), ms ?? 0),
     },
   };
 
-  const helpModule = await loadModule("herdr-help");
-  const helpBefore = TEXT.length;
-  const help = new helpModule.default({});
-  help.init(undefined, helpCx);
+  const pungitoreModule = await loadModule("herdr-pungitore");
+  const pungitoreBefore = TEXT.length;
+  const tooltipBefore = TOOLTIPS.length;
+  const pungitore = new pungitoreModule.default({});
+  pungitore.init(undefined, menuCx);
   await new Promise((resolve) => setTimeout(resolve, 20));
 
-  let helpError = null;
+  let pungitoreError = null;
   try {
-    help.render(helpCx);
+    pungitore.render(menuCx);
   } catch (err) {
-    helpError = err;
+    pungitoreError = err;
   }
-  const helpShown = TEXT.slice(helpBefore);
+  const pungitoreShown = TEXT.slice(pungitoreBefore);
+  const pungitoreTooltips = TOOLTIPS.slice(tooltipBefore);
 
-  check("renders without throwing", !helpError, helpError ? String(helpError.message) : "");
+  check("renders without throwing", !pungitoreError, pungitoreError ? String(pungitoreError.message) : "");
   check(
-    "reads the guide from the mod's own folder in the app home",
-    calls.read.includes("/home/u/.config/herdr-app/mods/herdr-help/guia.txt"),
+    "reads the menu from the mod's own folder in the app home",
+    calls.read.includes("/home/u/.config/herdr-app/mods/herdr-pungitore/menu.json"),
     JSON.stringify(calls.read.slice(-5)),
   );
-  check("is titled Ayuda", helpShown.includes("Ayuda"), helpShown.join(" | ").slice(0, 200));
+  check("is titled Pungitore", pungitoreShown.includes("Pungitore"), pungitoreShown.join(" | ").slice(0, 200));
   check(
-    "shows the section on the plugins",
-    helpShown.includes("Los tres plugins"),
-    helpShown.join(" | ").slice(0, 200),
+    "shows the orientation commands",
+    pungitoreShown.includes("Orientación"),
+    pungitoreShown.join(" | ").slice(0, 200),
   );
   check(
-    "shows the section on the orientation commands",
-    helpShown.includes("Los comandos de orientación"),
-    helpShown.join(" | ").slice(0, 200),
+    "shows the bridge to Herdr",
+    pungitoreShown.includes("El puente a Herdr"),
+    pungitoreShown.join(" | ").slice(0, 200),
   );
   check(
-    "shows the section on the Hard Rules",
-    helpShown.includes("Las Hard Rules"),
-    helpShown.join(" | ").slice(0, 200),
+    "shows the flow of Matt Pocock",
+    pungitoreShown.includes("Matt Pocock: el flujo"),
+    pungitoreShown.join(" | ").slice(0, 200),
   );
   check(
-    "shows the section on the Learning Loop",
-    helpShown.includes("El Learning Loop"),
-    helpShown.join(" | ").slice(0, 200),
+    "shows the tools of Matt Pocock",
+    pungitoreShown.includes("Matt Pocock: las herramientas"),
+    pungitoreShown.join(" | ").slice(0, 200),
   );
   check(
-    "shows the closing line that says where the long version lives",
-    helpShown.some((s) => s.includes("README.md")),
-    helpShown.join(" | ").slice(0, 200),
+    "leaves the rules out, for now",
+    !pungitoreShown.includes("Las reglas") && !pungitoreShown.includes("hard-rules"),
+    pungitoreShown.join(" | ").slice(0, 200),
   );
-  check("reads the guide again on a timer", TIMERS.includes(10000), JSON.stringify(TIMERS));
+  check(
+    "leaves the Learning Loop out, for now",
+    !pungitoreShown.includes("El Learning Loop") && !pungitoreShown.includes("curate"),
+    pungitoreShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "shows the exact invocation of a command",
+    pungitoreShown.includes("/pungitore-core:start"),
+    pungitoreShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "shows the exact invocation of a skill",
+    pungitoreShown.includes("/mattpocock-skills:tdd"),
+    pungitoreShown.join(" | ").slice(0, 200),
+  );
+  check("reads the menu again on a timer", TIMERS.includes(10000), JSON.stringify(TIMERS));
 
-  // With no guide to read, the panel says where the guide is read from
-  // instead of showing an empty box.
-  guideMissing = true;
+  // Every button says what it does.
+  check(
+    "every button carries a tooltip",
+    pungitoreTooltips.length > 0 && pungitoreTooltips.every((t) => t.text.length > 0),
+    JSON.stringify(pungitoreTooltips.slice(0, 3)),
+  );
+  check(
+    "the tooltip of a command says what it does",
+    pungitoreTooltips.some((t) => t.id === "pungitore-item-core-start" && t.text.includes("Dónde está el trabajo")),
+    JSON.stringify(pungitoreTooltips.slice(0, 3)),
+  );
+
+  // A click writes the command into the terminal in front, and does not send
+  // it: the text lands in the terminal's own input, and what is written
+  // after it goes in the same way.
+  const commandButton = handlerFor("pungitore-item-core-start");
+  check("a command is a button", !!commandButton);
+  const runsBefore = calls.run.length;
+  commandButton?.({}, cx);
+  check(
+    "the click puts the command on the clipboard",
+    calls.clipboard.includes("/pungitore-core:start "),
+    JSON.stringify(calls.clipboard),
+  );
+  check(
+    "the click pastes it into the terminal",
+    calls.run.slice(runsBefore).some((c) => c.name === "terminal.paste"),
+    JSON.stringify(calls.run.slice(runsBefore).map((c) => c.name)),
+  );
+  check(
+    "the click sends nothing",
+    !calls.run.slice(runsBefore).some((c) => /send|enter/i.test(c.name)),
+    JSON.stringify(calls.run.slice(runsBefore).map((c) => c.name)),
+  );
+  check(
+    "the click says that nothing was sent",
+    calls.notify.some((n) => /No se envía/.test(n.body ?? "")),
+    JSON.stringify(calls.notify.slice(-2)),
+  );
+
+  // With no terminal in front, the click says so instead of writing into
+  // nothing.
+  const focusTerminal = focus.terminal;
+  focus.terminal = null;
+  const clipboardBefore = calls.clipboard.length;
+  handlerFor("pungitore-item-core-next")?.({}, cx);
+  check(
+    "with no terminal in front, nothing is written",
+    calls.clipboard.length === clipboardBefore,
+    JSON.stringify(calls.clipboard),
+  );
+  check(
+    "with no terminal in front, the panel says why",
+    calls.notify.some((n) => /No hay ninguna terminal/.test(n.body ?? "")),
+    JSON.stringify(calls.notify.slice(-2)),
+  );
+  focus.terminal = focusTerminal;
+
+  // With no menu to read, the panel says where the menu is read from instead
+  // of showing an empty box.
+  menuMissing = true;
   const missingBefore = TEXT.length;
-  const missing = new helpModule.default({});
-  missing.init(undefined, helpCx);
+  const missing = new pungitoreModule.default({});
+  missing.init(undefined, menuCx);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  missing.render(helpCx);
+  missing.render(menuCx);
   const missingShown = TEXT.slice(missingBefore);
   check(
-    "with no guide, the panel says where the guide is read from",
-    missingShown.some((s) => s.includes("mods/herdr-help/guia.txt")),
+    "with no menu, the panel says where the menu is read from",
+    missingShown.some((s) => s.includes("mods/herdr-pungitore/menu.json")),
     missingShown.join(" | ").slice(0, 200),
   );
-  guideMissing = false;
+  menuMissing = false;
 
-  // The guide against the repository's own inventory.
-  console.log("the guide against the inventory");
+  // The menu against the repository's own inventory.
+  console.log("the menu against the inventory");
 
-  const guide = helpModule.parseGuide(GUIDE);
-  check("the guide travels with the mod", GUIDE.length > 0, "mods/herdr-help/guia.txt is empty or missing");
-  check("the guide is read into sections", guide.sections.length > 0, `${guide.sections.length} sections`);
+  const parsedMenu = pungitoreModule.parseMenu(MENU);
+  check("the menu travels with the mod", MENU.length > 0, "mods/herdr-pungitore/menu.json is empty or missing");
+  check("the menu is read into groups", parsedMenu.groups.length > 0, `${parsedMenu.groups.length} groups`);
 
-  // The plugins the repository has, and the commands each of them owns.
+  // The plugins the repository has, the commands each of them owns and the
+  // skills each of them owns.
   const pluginDirs = readdirSync(join(REPO, "plugins"), { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
   const pluginNames = pluginDirs.map((dir) =>
     JSON.parse(readFileSync(join(REPO, "plugins", dir, ".claude-plugin", "plugin.json"), "utf8")).name,
   );
+  // The plugin a name belongs to, and the folder it lives in.
+  const folderOf = new Map(pluginNames.map((name, index) => [name, pluginDirs[index]]));
+
   const commands = new Map();
   for (const dir of pluginDirs) {
     const commandDir = join(REPO, "plugins", dir, "commands");
@@ -1253,112 +1349,136 @@ try {
     }
   }
 
-  // The plugin names the guide uses.
-  const guidePlugins = [...new Set((GUIDE.match(/pungitore-[a-z]+/gi) ?? []).map((s) => s.toLowerCase()))];
-
-  check(
-    "the guide names every plugin the repository has",
-    pluginNames.every((name) => guidePlugins.includes(name.toLowerCase())),
-    `${guidePlugins.join(", ")} and ${pluginNames.join(", ")}`,
-  );
-  check(
-    "the guide names no plugin the repository does not have",
-    guidePlugins.every((name) => pluginNames.some((p) => p.toLowerCase() === name)),
-    `${guidePlugins.join(", ")} and ${pluginNames.join(", ")}`,
-  );
-
-  // The numbers the guide claims: the plugins there are, the rules there are.
-  const NUMBERS = {
-    uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5,
-    seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
-  };
-  // The number word that goes with a noun: the first one that is a number.
-  const numberWord = (text, noun) => {
-    const re = new RegExp(`(\\w+)\\s+${noun}`, "gi");
-    let match;
-    while ((match = re.exec(text ?? ""))) {
-      const value = NUMBERS[match[1].toLowerCase()];
-      if (value !== undefined) return value;
+  const skills = new Map();
+  for (const dir of pluginDirs) {
+    const skillDir = join(REPO, "plugins", dir, "skills");
+    if (!existsSync(skillDir)) continue;
+    for (const entry of readdirSync(skillDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (!skills.has(entry.name)) skills.set(entry.name, new Set());
+      skills.get(entry.name).add(dir);
     }
-    return null;
-  };
+  }
 
-  const pluginsTitle = guide.sections[0]?.title ?? "";
-  const pluginsClaimed = numberWord(pluginsTitle, "plugins");
-  check(
-    "the guide says how many plugins there are",
-    pluginsClaimed !== null,
-    `the section says: ${pluginsTitle}`,
-  );
-  check(
-    "and the number it says is the number there are",
-    pluginsClaimed === pluginNames.length,
-    `${pluginsClaimed} and ${pluginNames.length}`,
-  );
+  // Every item of the menu: the plugin it names and the command or the skill
+  // it asks for.
+  const menuItems = [];
+  for (const group of parsedMenu.groups) {
+    for (const item of group.items) {
+      const match = /^\/([a-z0-9-]+):([a-z0-9-]+)$/.exec(item.text);
+      if (match) menuItems.push({ plugin: match[1], name: match[2], group: group.id, item });
+    }
+  }
 
-  const coreManifest = JSON.parse(
-    readFileSync(join(REPO, "plugins", "pungitore-core", ".claude-plugin", "plugin.json"), "utf8"),
-  );
-  const rulesHeld = Object.keys(coreManifest.userConfig ?? {}).length;
-  const rulesClaimed = numberWord(GUIDE, "reglas");
+  // The plugins the setup installs: the ones of this repository and the ones
+  // it depends on.
+  const dependencies = (JSON.parse(readFileSync(join(REPO, ".claude-plugin", "marketplace.json"), "utf8")).plugins ?? [])
+    .flatMap((entry) => (entry.dependencies ?? []).map((d) => d.name));
+  const known = [...pluginNames, ...dependencies];
+
   check(
-    "the guide says how many Hard Rules there are",
-    rulesClaimed !== null,
-    `the guide says: ${GUIDE.match(/.{0,24}reglas.{0,24}/i)?.[0] ?? ""}`,
+    "every item of the menu names a plugin the setup installs",
+    menuItems.every((m) => known.includes(m.plugin)),
+    `${[...new Set(menuItems.map((m) => m.plugin))].join(", ")} and ${known.join(", ")}`,
   );
   check(
-    "and the number it says is the number the core holds",
-    rulesClaimed === rulesHeld,
-    `${rulesClaimed} and ${rulesHeld}`,
+    "every item of the menu names a plugin that does not exist",
+    !menuItems.some((m) => !known.includes(m.plugin)),
+    `${[...new Set(menuItems.map((m) => m.plugin))].join(", ")} and ${known.join(", ")}`,
   );
 
-  // The commands the guide names: a slash and a name, not the paths it points
-  // at.
-  const COMMANDS = /(?<![\w./-])\/[a-z][a-z0-9-]*/gi;
-  const guideCommands = [...new Set((GUIDE.match(COMMANDS) ?? []).map((s) => s.slice(1).toLowerCase()))];
-  check(
-    "every command the guide names exists in the repository",
-    guideCommands.every((c) => commands.has(c)),
-    `${guideCommands.join(", ")} and ${[...commands.keys()].join(", ")}`,
-  );
+  // What each plugin owns: the commands and the skills of the ones of this
+  // repository, and the skills of the installed dependency.
+  const owns = new Map();
+  for (const dir of pluginDirs) {
+    const name = pluginNames[pluginDirs.indexOf(dir)];
+    const set = new Set();
+    for (const [command, dirs] of commands) if (dirs.has(dir)) set.add(command);
+    for (const [skill, dirs] of skills) if (dirs.has(dir)) set.add(skill);
+    owns.set(name, set);
+  }
+  for (const name of dependencies) owns.set(name, new Set());
 
-  // The orientation commands live where the guide says they live.
-  const orientation = guide.sections.find((s) => /orientaci/i.test(s.title));
+  const mattRoot = join(homedir(), ".claude", "plugins", "cache", "claude-plugins-official", "mattpocock-skills");
+  const mattSkills = new Set();
+  if (existsSync(mattRoot)) {
+    for (const version of readdirSync(mattRoot)) {
+      const manifest = join(mattRoot, version, ".claude-plugin", "plugin.json");
+      if (!existsSync(manifest)) continue;
+      const parsed = JSON.parse(readFileSync(manifest, "utf8"));
+      for (const path of parsed.skills ?? []) mattSkills.add(path.split("/").pop());
+    }
+    owns.set("mattpocock-skills", mattSkills);
+  }
+
+  const menuMatt = menuItems.filter((m) => m.plugin === "mattpocock-skills").map((m) => m.name);
+  if (mattSkills.size > 0) {
+    check(
+      "every skill of Matt Pocock the menu names exists in the plugin",
+      menuMatt.every((s) => mattSkills.has(s)),
+      menuMatt.filter((s) => !mattSkills.has(s)).join(", "),
+    );
+  } else {
+    console.log("  --   the Matt Pocock plugin is not installed here: its skills are not checked");
+  }
+
+  // The items of a plugin that is not installed here cannot be checked: the
+  // menu is not wrong there, the machine simply cannot answer.
+  const checkable = menuItems.filter((m) => owns.get(m.plugin)?.size);
   check(
-    "the guide has a section on the orientation commands",
-    !!orientation,
-    guide.sections.map((s) => s.title).join(", "),
+    "every item of the menu exists in the plugin it names",
+    checkable.every((m) => owns.get(m.plugin).has(m.name)),
+    checkable
+      .filter((m) => !owns.get(m.plugin).has(m.name))
+      .map((m) => `${m.plugin}:${m.name}`)
+      .join(", "),
   );
-  const orientationCommands = [
-    ...new Set(((orientation?.paragraphs ?? []).join(" ").match(COMMANDS) ?? []).map((s) => s.slice(1).toLowerCase())),
-  ];
   check(
-    "the orientation commands the guide names live in the plugin it names",
-    orientationCommands.length > 0 &&
-      orientationCommands.every((c) => commands.get(c)?.has("pungitore-core")),
-    orientationCommands
-      .map((c) => `${c} (${[...(commands.get(c) ?? [])].join(", ") || "nowhere"})`)
+    "every command of the repository is in the menu",
+    [...commands.entries()].every(([name, dirs]) =>
+      menuItems.some((m) => m.name === name && dirs.has(folderOf.get(m.plugin))),
+    ),
+    [...commands.entries()]
+      .filter(([name, dirs]) => !menuItems.some((m) => m.name === name && dirs.has(folderOf.get(m.plugin))))
+      .map(([name]) => name)
       .join(", "),
   );
 
-  // The documents the guide points at have to be there.
-  const documents = [...new Set(GUIDE.match(/[\w.-]+\/[\w.-]+\.md|[\w-]+\.md/g) ?? [])];
+  // The skills of Matt Pocock that the repository's own documents name: they
+  // are the flow this setup works with, and the menu carries them.
+  const repoMatt = new Set();
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === ".git" || entry.name === "node_modules") continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith(".md")) {
+        const text = readFileSync(path, "utf8");
+        for (const match of text.matchAll(/mattpocock-skills:([a-z0-9-]+)/g)) repoMatt.add(match[1]);
+      }
+    }
+  };
+  walk(REPO);
   check(
-    "every document the guide points at exists",
-    documents.every((d) => existsSync(join(REPO, d))),
-    documents.join(", "),
+    "every skill of Matt Pocock the repository names is in the menu",
+    [...repoMatt].every((s) => menuMatt.includes(s)),
+    [...repoMatt].filter((s) => !menuMatt.includes(s)).join(", "),
   );
-  check("the folder the guide points the ADRs at exists", existsSync(join(REPO, "docs", "adr")), "docs/adr");
 
-  // The guide is installed with the mod: the setup copies the mod's folder
+  // The menu is installed with the mod: the setup copies the mod's folder
   // whole, not a list of files.
   const installer = readFileSync(
     join(REPO, "plugins", "pungitore-herdr", "scripts", "install-setup.sh"),
     "utf8",
   );
   check(
-    "the setup installs the mod's folder whole, so the guide is installed with it",
+    "the setup installs the mod's folder whole, so the menu is installed with it",
     /copy_mod "\$MODS_DIR\/\$name" "\$target"/.test(installer),
+    "plugins/pungitore-herdr/scripts/install-setup.sh",
+  );
+  check(
+    "the setup takes away the mod it no longer has",
+    /retired_mods\(\) \{\s*\n\s*echo "herdr-help"/.test(installer),
     "plugins/pungitore-herdr/scripts/install-setup.sh",
   );
 

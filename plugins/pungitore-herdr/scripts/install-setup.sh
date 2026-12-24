@@ -35,6 +35,13 @@ owned_mods() {
   done
 }
 
+# The mods this setup used to own and no longer does. A renamed mod would
+# otherwise leave its old copy behind in the app home, where Herdr would keep
+# loading a panel the layout no longer asks for.
+retired_mods() {
+  echo "herdr-help"
+}
+
 copy_mod() {
   # copy_mod <source dir> <target dir>
   mkdir -p "$2"
@@ -92,6 +99,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   say "Dry run. Nothing is written. This is what would happen:"
   say ""
   say "  mods      $(owned_mods | tr '\n' ' ')"
+  say "  retired   $(retired_mods | tr '\n' ' ')"
   say "  layout    layouts/herdr.json"
   say "  themes    $(cd "$WORKSPACE_DIR/themes" 2>/dev/null && ls -1 | tr '\n' ' ')"
   say "  keys      keys.json"
@@ -118,6 +126,16 @@ for name in $(owned_mods); do
 done
 # The type declarations in the backup are stale by definition.
 find "$BACKUP_DIR" -name '*.d.ts' -delete 2>/dev/null || true
+
+# The mods this setup no longer has: their copies go, so the app home holds
+# only what the layout asks for.
+for name in $(retired_mods); do
+  target="$APP_HOME/mods/$name"
+  if [ -d "$target" ]; then
+    rm -rf "$target"
+    say "removed: $target (a mod this setup no longer has)"
+  fi
+done
 
 # The mods: each one from the plugin replaces the one of the same name.
 for name in $(owned_mods); do

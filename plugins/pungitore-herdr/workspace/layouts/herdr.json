@@ -155,10 +155,10 @@
                       }
                     },
                     {
-                      "id": "help",
+                      "id": "pungitore",
                       "type": "block",
                       "content": {
-                        "mod": "herdr-help"
+                        "mod": "herdr-pungitore"
                       }
                     }
                   ],

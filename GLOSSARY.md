@@ -171,8 +171,10 @@ at the root of the checkout. It is committed with the project, so it travels
 where the project travels.
 _Avoid_: config, settings, manifest
 
-**Help Guide**:
-The short Spanish guide the Help tab shows, written for the panel and shipped
-with the mod that shows it. It explains the setup from inside the window; the
-repository's own documents remain the long version.
-_Avoid_: help page, manual, handbook, documentation
+**Pungitore Menu**:
+The menu of the setup's own commands and of the skills it depends on, shown in
+the panel's right-hand column. Each entry is a button that says what the
+command does when the pointer rests on it, and a click writes the command into
+the terminal in front without sending it, so what follows it can still be
+written.
+_Avoid_: help tab, command list, palette, launcher
