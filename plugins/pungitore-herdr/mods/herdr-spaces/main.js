@@ -1011,10 +1011,10 @@ export default class Spaces extends View {
     const sp = spaces();
     // The colour of every space: the colour of its project, published in the
     // key the other mods read, so none of them changes what it reads
-    // (ADR-0045). The machine's own colours stop deciding anything: the
-    // project wins over a colour chosen here (ADR-0043). A place that is not
-    // known yet — git has not answered, or the machine is away — keeps the
-    // colour it had.
+    // (ADR-0045). The machine's own colours and icons stop deciding anything:
+    // the project wins over a colour chosen here (ADR-0043). A place that is
+    // not known yet — git has not answered, or the machine is away — keeps the
+    // colour and the icon it had.
     //
     // The Look File of the project wins over the colour derived from its
     // name: the project decides how it looks, and the file travels with it
@@ -1028,7 +1028,10 @@ export default class Spaces extends View {
     let changed = false;
     let iconsChanged = false;
     for (const s of sp) {
-      const look = this.looks[where(s, ps)] ?? null;
+      const key = where(s, ps);
+      // What the project's Look File holds. Undefined while it has not been
+      // read yet; null when the project has none.
+      const look = this.looks[key];
       const name = this.projectName(s, ps);
       const colour = look?.color ?? (name ? projectColour(name) : null);
       const value = colour ?? known[s.id];
@@ -1036,10 +1039,16 @@ export default class Spaces extends View {
         if (known[s.id] !== value) changed = true;
         kept[s.id] = value;
       }
-      const icon = look?.icon ?? knownIcons[s.id];
+      // The icon comes from the project's Look File. The machine's own icon
+      // does not decide: an icon that lives on one machine does not travel,
+      // and the same project would look like two projects (ADR-0044). A
+      // place whose Look File has not been read yet keeps the icon it had.
+      const icon = look === undefined ? knownIcons[s.id] : look?.icon ?? null;
       if (icon) {
         if (knownIcons[s.id] !== icon) iconsChanged = true;
         keptIcons[s.id] = icon;
+      } else if (knownIcons[s.id]) {
+        iconsChanged = true;
       }
     }
     // A colour whose space is gone goes with it.
