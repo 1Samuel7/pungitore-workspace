@@ -104,7 +104,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 50 decision records
+│   ├── adr/                          # 54 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
@@ -215,7 +215,17 @@ to-do file is canonical (ADR-0005) and the tool is the one sanctioned writer of 
 (Hard Rule 2). The order of the items in the file is their priority: the first open
 item is the one to do next, and `todo.sh top` promotes one (ADR-0034). The file
 says so itself, so the rule travels with it into a project that has never seen
-this plugin.
+this plugin. The tool also carries the links between to-dos — an indented `→`
+line naming the other to-do — with `link`, `unlink` and `edit` (ADR-0051).
+
+**It reads the constellations.** `scripts/projects.sh` prints the links between
+a project's open to-dos as `LINK: A => B` lines. The Manager keeps recency as
+the ranking and puts the to-dos linked to a project's next one under its line,
+each with its own command (ADR-0053). In Herdr, the To-do tab's repository
+section is the **Star Map**: every open to-do is a star, linked to-dos sit in a
+constellation box, hovering a star shows the whole to-do, and clicking it opens
+a menu that sends it to the chat, edits it, drops it or moves it to the top or
+bottom through the to-do tool (ADR-0052).
 
 The facts come from `scripts/projects.sh` in a fixed, machine-readable shape, the
 way `workflow-state.sh` prints the facts behind the Workflow State — so the
@@ -575,7 +585,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — fifty decision records
+- [docs/adr/](./docs/adr/) — fifty-four decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 - [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys

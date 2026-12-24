@@ -134,6 +134,22 @@ A project with no to-do file, so its outstanding work is held nowhere. It is
 named as untracked; it is never a project with nothing to do.
 _Avoid_: empty project, forgotten project, idle project
 
+**Link**:
+A connection recorded in a to-do file between two to-dos that need each other.
+It is undirected: either end saying so is the same connection.
+_Avoid_: edge, dependency, relation
+
+**Constellation**:
+The group of to-dos that need each other, joined by links in the to-do file. A
+to-do with no link is a constellation of one.
+_Avoid_: cluster, group, component
+
+**Star Map**:
+The Herdr panel face that shows the open to-dos of a repository as stars, with
+the linked ones grouped in their constellations. Clicking a star opens its menu;
+hovering it says what the to-do is.
+_Avoid_: graph, dependency graph, mind map
+
 **Sandboxed Session**:
 An agent session that works in a place of its own, kept apart from the rest of
 the machine: what it writes stays inside that place, and the work it does not
