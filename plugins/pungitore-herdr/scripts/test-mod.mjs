@@ -34,14 +34,18 @@ function check(name, condition, detail = "") {
 // --- the mock host ---------------------------------------------------------
 
 const STYLE_METHODS = [
-  "size", "size_full", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
+  "size", "size_full", "flex", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
   "h_full", "max_h", "max_w", "min_w", "w_full",
-  "text_size", "text_color", "font_semibold", "font_medium", "truncate",
-  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "p", "h", "w", "items_center",
+  "text_size", "text_color", "font_semibold", "font_medium", "font_bold", "truncate",
+  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "pl", "pr", "p", "h", "w", "items_center",
   "justify_between", "justify_end", "justify_center", "w_full", "children",
   "child", "id", "cursor_pointer", "hover", "on_click", "when",
-  "overflow_y_scrollbar", "border_1", "border_color", "border_t", "border_b",
-  "track_focus", "on_key_down", "on_mouse_down", "on_hover", "opacity", "spin",
+  "overflow_y_scrollbar", "overflow_x_scrollbar", "border", "border_1", "border_color",
+  "border_t", "border_b", "border_l",
+  "track_focus", "track_scroll", "on_key_down", "on_mouse_down", "on_mouse_up",
+  "on_mouse_move", "on_hover", "on_size_change", "on_scroll_wheel", "opacity", "spin",
+  "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
+  "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
 ];
 
 const TEXT = []; // every string the view would show
@@ -157,6 +161,34 @@ const panes = [
 
 const focus = { space: "s1", tab: "t1", pane: "p1", terminal: "t1", cwd: "/repo/src", shown: null, agent: null };
 
+// The repositories the mock machine holds. What git answers about a folder:
+// the checkout it stands in, the repository's own .git folder (which its
+// worktrees share), and the remote that names it. A folder that is not in
+// here is not a repository at all.
+const REPOS = {
+  "/repo/src": {
+    top: "/repo",
+    common: "/repo/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+  // A worktree of the same repository: its own folder, the repository's .git.
+  "/repo-feature": {
+    top: "/repo-feature",
+    common: "/repo/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+  "/home/u/Downloads/PROJECTS/PungitoreWorkspace": {
+    top: "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
+    common: "/home/u/Downloads/PROJECTS/PungitoreWorkspace/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+  "/home/u/Downloads/PROJECTS/obsidian-vault/src": {
+    top: "/home/u/Downloads/PROJECTS/obsidian-vault",
+    common: "/home/u/Downloads/PROJECTS/obsidian-vault/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+};
+
 // The layout tree, as the app hands it over: the pane's frame and where its
 // header sits.
 const layout = {
@@ -227,10 +259,16 @@ const mockHerdr = {
   layout: () => layout,
   focused: () => focus,
   props: () => overlayProps,
+  window: () => ({ active: true, platform: "linux" }),
+  settings: () => ({ zoom: 1 }),
   themes: () => [
     { name: "atom-one-dark", colors: { background: "#111", foreground: "#eee" } },
     { name: "tron-blue", colors: { background: "#000", foreground: "#fff" } },
   ],
+  // The core's own commands: the list of machines, as the sidebar asks for it.
+  hc: async (args) => ({ code: 0, stdout: JSON.stringify({ machines: [] }), stderr: "" }),
+  // Watching a folder on this computer: it never changes in the mock.
+  watchFolder: () => new Promise(() => {}),
   shared: (key) => store[key],
   setShared: (key, value) => {
     calls.writes.push({ key, value });
@@ -261,6 +299,35 @@ const mockHerdr = {
   },
   exec: async (command, args, options) => {
     calls.exec.push({ command, args, options });
+    if (command === "git") {
+      // What git answers about a folder: the checkout it stands in, the
+      // repository's own .git folder, the remote that names it, the branch and
+      // the counts. A folder that is not a repository says so.
+      const repo = REPOS[options?.cwd];
+      const notARepo = {
+        code: 128,
+        stdout: "",
+        stderr: "fatal: not a git repository (or any of the parent directories): .git",
+      };
+      if ((args ?? []).includes("--show-toplevel")) {
+        return repo ? { code: 0, stdout: `${repo.top}\n`, stderr: "" } : notARepo;
+      }
+      if ((args ?? []).includes("--git-common-dir")) {
+        return repo ? { code: 0, stdout: `${repo.common}\n`, stderr: "" } : notARepo;
+      }
+      if ((args ?? []).includes("get-url")) {
+        return repo?.remote
+          ? { code: 0, stdout: `${repo.remote}\n`, stderr: "" }
+          : { code: 1, stdout: "", stderr: "error: No such remote 'origin'" };
+      }
+      if ((args ?? []).includes("symbolic-ref")) {
+        return { code: 0, stdout: "refs/heads/main\n", stderr: "" };
+      }
+      if ((args ?? []).includes("rev-list")) {
+        return { code: 0, stdout: "0\t0\n", stderr: "" };
+      }
+      return { code: 1, stdout: "", stderr: "unknown git command" };
+    }
     if (command === "grep") {
       // The Learning Loop publishes one marker per staging file.
       return {
@@ -393,6 +460,7 @@ let mockCx = null;
 const mockBase = {
   h_flex: () => element("h_flex"),
   v_flex: () => element("v_flex"),
+  ScrollHandle: { new: () => ({ scroll_to_item: () => {} }) },
   Input: { new: () => element("Input") },
   InputState: {
     // A state that remembers what it is given: a mod that filters by what
@@ -567,14 +635,22 @@ try {
     );
   }
 
-  const load = async (name) => {
+  const loadModule = async (name) => {
     const target = join(root, `${name}.mjs`);
     // Herdr's `fs` is not Node's: point the mod at the shim, so a call the
     // shim does not have fails here instead of inside Herdr.
     const source = readFileSync(join(MODS, name, "main.js"), "utf8").replace(/"fs\/promises"/g, '"fs-promises-mock"');
     writeFileSync(target, source);
-    const mod = await import(pathToFileURL(target).href);
-    return mod.default;
+    return await import(pathToFileURL(target).href);
+  };
+
+  const load = async (name) => (await loadModule(name)).default;
+
+  // The window's own storage: what the mods remember between restarts.
+  globalThis.localStorage ??= {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
   };
 
   const cx = {
@@ -1271,6 +1347,152 @@ try {
     away.join(" | ").slice(0, 200),
   );
   desktopAway = false;
+
+  // --- the project look ----------------------------------------------------
+  //
+  // Every space wears the colour of its project, and the same project wears
+  // the same colour on every machine. The project of a space is found from
+  // the folder it works in: a repository is named by its remote, a folder
+  // that is not a repository is a project of its own, and a space with
+  // neither is named after the space. The colour is derived from that name
+  // with a hash and with no state at all.
+  console.log("the project look");
+
+  // Two more spaces for the sidebar to answer about: a worktree of the
+  // repository the first space works in, and a space with nothing behind it.
+  spaces.push({
+    id: "s6", name: "feature", folder: "/repo-feature", machine: null,
+    active: false, tabs: [{ id: "t6", name: "zsh", active: true }],
+  });
+  spaces.push({
+    id: "s7", name: "Empty Space", folder: null, machine: null,
+    active: false, tabs: [],
+  });
+
+  const sidebarModule = await loadModule("herdr-spaces");
+  const sidebar = new sidebarModule.default({});
+  sidebar.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // The sidebar asks git about every place it shows, on a timer of its own.
+  sidebar.checkNew(cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const coloursBefore = COLORS.length;
+  const textBefore = TEXT.length;
+  sidebar.render(cx);
+  const worn = COLORS.slice(coloursBefore);
+  const listed = TEXT.slice(textBefore);
+
+  // The colour of a project: a pure function of its name. The same name
+  // gives the same colour on every machine, and two names do not give the
+  // same colour.
+  const colour = sidebarModule.projectColour;
+  check("the same name gives the same colour", colour("pungitore-workspace") === colour("pungitore-workspace"));
+  check(
+    "two names do not give the same colour",
+    colour("pungitore-workspace") !== colour("repo"),
+    `${colour("pungitore-workspace")} and ${colour("repo")}`,
+  );
+  check(
+    "the colour is one of Herdr's own swatches",
+    sidebarModule.SWATCHES.includes(colour("pungitore-workspace")),
+    JSON.stringify(sidebarModule.SWATCHES),
+  );
+
+  // The colour published in the key the other mods read.
+  const published = calls.writes.filter((w) => w.key === "space.colors").pop()?.value ?? {};
+  check(
+    "a repository is named by its remote, not by the folder it sits in",
+    published.s1 === colour("pungitore-workspace"),
+    JSON.stringify(published),
+  );
+  check(
+    "a folder that is not a repository is a project of its own",
+    published.s2 === colour("other"),
+    JSON.stringify(published),
+  );
+  check(
+    "a worktree wears the colour of its repository",
+    published.s6 === published.s1,
+    JSON.stringify(published),
+  );
+  check(
+    "a space with neither a folder nor a repository is named after the space",
+    published.s7 === colour("Empty Space"),
+    JSON.stringify(published),
+  );
+  check(
+    "the machine's own colours decide nothing",
+    published.s1 !== "#22a99a" && published.s2 !== "#e3814f",
+    JSON.stringify(published),
+  );
+  check(
+    "the colour is published in the key the other mods read",
+    calls.writes.some((w) => w.key === "space.colors"),
+    JSON.stringify(calls.writes.map((w) => w.key)),
+  );
+
+  // The colour of a row: the colour of its project, deepened so the white
+  // letters read on it.
+  const deepen = (c, amount) => {
+    const n = parseInt(c.slice(1), 16);
+    const mix = (v) => Math.round(v * (1 - amount));
+    const out = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => mix(v).toString(16).padStart(2, "0"));
+    return `#${out.join("")}`;
+  };
+  const repoGround = deepen(colour("pungitore-workspace"), 0.34);
+  check(
+    "the row wears the colour of the project",
+    worn.some((c) => c.value === repoGround),
+    JSON.stringify(worn.slice(0, 10)),
+  );
+  check(
+    "the worktree's row wears the colour of the repository",
+    worn.filter((c) => c.value === repoGround).length >= 2,
+    JSON.stringify(worn.filter((c) => c.value === repoGround)),
+  );
+  check(
+    "the name of the folder does not decide the colour",
+    !worn.some((c) => c.value === deepen(colour("repo"), 0.34)),
+    JSON.stringify(worn.slice(0, 10)),
+  );
+  check(
+    "the row of a space with nothing behind it wears the colour of its name",
+    worn.some((c) => c.value === deepen(colour("Empty Space"), 0.34)),
+    JSON.stringify(worn.slice(0, 10)),
+  );
+  check(
+    "the space is still listed by its own name",
+    listed.includes("PungitorePlugin"),
+    listed.join(" | ").slice(0, 200),
+  );
+
+  // The tabs and the pane header draw the same colour, out of the same key.
+  console.log("the tabs and the pane header wear it too");
+  const tabsBefore = COLORS.length;
+  const Tabs = await load("herdr-tabs");
+  const tabs = new Tabs({});
+  tabs.init(undefined, cx);
+  tabs.render(cx);
+  const tabWorn = COLORS.slice(tabsBefore);
+  check(
+    "the tab wears the colour of the space it belongs to",
+    tabWorn.some((c) => c.value === deepen(published.s2, 0.4)),
+    JSON.stringify(tabWorn.slice(0, 10)),
+  );
+
+  const headerBefore = COLORS.length;
+  overlayProps = { pane: "p1" };
+  const PaneMod = await load("herdr-pane");
+  const paneHeader = new PaneMod({});
+  paneHeader.init(undefined, cx);
+  paneHeader.render(cx);
+  const paneWorn = COLORS.slice(headerBefore);
+  check(
+    "the pane header wears the colour of the space the pane lives in",
+    paneWorn.some((c) => c.value === deepen(published.s1, 0.4)),
+    JSON.stringify(paneWorn.slice(0, 10)),
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

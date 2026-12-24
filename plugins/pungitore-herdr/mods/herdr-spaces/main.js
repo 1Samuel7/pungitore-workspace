@@ -69,9 +69,10 @@ const FALLBACK = 60000;
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
 
-// Both runs, finished: a place isn't done while one of its runs still holds a slot.
-async function both(a, b) {
-  const done = await Promise.allSettled([a, b]);
+// The runs of one place, finished: a place isn't done while one of its runs
+// still holds a slot.
+async function both(...runs) {
+  const done = await Promise.allSettled(runs);
   const failed = done.find((d) => d.status === "rejected");
   if (failed) throw failed.reason;
   return done.map((d) => d.value);
@@ -99,6 +100,46 @@ function deepen(c, amount) {
   const mix = (v) => Math.round(v * (1 - amount));
   const out = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => mix(v).toString(16).padStart(2, "0"));
   return `#${out.join("")}`;
+}
+
+// --- the project look ------------------------------------------------------
+
+// The colours a project can wear: the fourteen swatches Herdr already has,
+// the same ones the Look dialog offers (mods/herdr-look). A project wears
+// one of them and no other.
+export const SWATCHES = [
+  "#e2564a", "#e08a3c", "#d7b23a", "#8fbf3f", "#3fae6a", "#22a99a", "#3aa8d8",
+  "#5b8def", "#8b7cf6", "#c060d8", "#d9649a", "#b0895c", "#9aa0a6", "#e9edf2",
+];
+
+// A hash of a name, and nothing else: the same name always gives the same
+// number, on every machine and in every install.
+function hash(name) {
+  let h = 0x811c9dc5;
+  for (const ch of String(name)) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+// The colour of a project: a pure function of the project's name. It holds
+// no state and reads none, so the same name gives the same colour on every
+// machine — the promise the Project Look makes (ADR-0043).
+export function projectColour(name) {
+  const n = String(name ?? "").trim();
+  if (!n) return null;
+  return SWATCHES[hash(n) % SWATCHES.length];
+}
+
+// The name of a repository as its remote gives it: the last piece of the
+// URL, without the ".git" and without the owner in front of it. A checkout's
+// folder is not named after its repository, and two machines do not name
+// their folders alike, so the remote is what names the project.
+function repoName(remote) {
+  const clean = String(remote ?? "").trim().replace(/\/+$/, "").replace(/\.git$/i, "");
+  const name = clean.split(/[/:]/).pop() ?? "";
+  return name || null;
 }
 
 // What a space wears: its colour and the icon that stands for it. Both are
@@ -328,17 +369,21 @@ export default class Spaces extends View {
     });
   }
 
-  // One place's git: branch, ahead/behind, its repo.
+  // One place's git: branch, ahead/behind, its repo, and the name of the
+  // project it belongs to.
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
     this.checked[key] = Date.now();
     this.unsure.delete(key);
     try {
       // Ref-only reads avoid scanning the worktree or waking its index watch.
-      // Two reads: a folder name may itself contain a newline.
-      const [r, common] = await both(
+      // Three reads: a folder name may itself contain a newline. The remote
+      // is asked in the same batch, so the colour of the project arrives with
+      // the rest of its git and not a moment later.
+      const [r, common, remote] = await both(
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
         exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
+        exec("git", ["remote", "get-url", "origin"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
@@ -356,7 +401,12 @@ export default class Spaces extends View {
       );
       const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      // The project is named by the remote, not by the folder the checkout
+      // sits in: the folder is not named after the repository, and the two
+      // machines do not name their folders alike (ADR-0043). A repository
+      // without an origin falls back to the folder it lives in.
+      const project = (remote.code === 0 ? repoName(remote.stdout) : null) ?? name;
+      const info = { name, project, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -364,6 +414,24 @@ export default class Spaces extends View {
       this.git[key] ??= null;
       this.unsure.add(key);
     }
+  }
+
+  // The project a space belongs to, and the name that gives it its colour:
+  // the repository's own name when the place is a repository, the folder's
+  // name when it is not, and the space's own name when there is nothing
+  // behind it.
+  //
+  // Null while the answer is not known yet: a place git has not answered
+  // about, or a machine that is away. Such a space keeps the colour it had.
+  projectName(s, ps) {
+    const folder = place(s, ps);
+    if (!folder) return s.name;
+    const key = where(s, ps);
+    const info = this.git[key];
+    if (info) return info.project;
+    // A place git says is not a repository is a project of its own: the folder.
+    if (info === null && !this.unsure.has(key)) return base(folder);
+    return null;
   }
 
   watch(repo, cx) {
@@ -864,17 +932,27 @@ export default class Spaces extends View {
   render() {
     const t = theme();
     const collapsed = narrow();
-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
-    const ids = new Set(sp.map(p => p.id));
-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
-    for (const p of sp) {
-      if (kept[p.id] || p.name === "~") continue;
-      const uses = c => Object.values(kept).filter(v => v === c).length;
-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
-      changed = true;
+    // The colour of every space: the colour of its project, published in the
+    // key the other mods read, so none of them changes what it reads
+    // (ADR-0045). The machine's own colours stop deciding anything: the
+    // project wins over a colour chosen here (ADR-0043). A place that is not
+    // known yet — git has not answered, or the machine is away — keeps the
+    // colour it had.
+    const known = shared("space.colors") ?? {};
+    const ps = panes();
+    const kept = {};
+    let changed = false;
+    for (const s of sp) {
+      const name = this.projectName(s, ps);
+      const colour = name ? projectColour(name) : null;
+      const value = colour ?? known[s.id];
+      if (value == null) continue;
+      if (known[s.id] !== value) changed = true;
+      kept[s.id] = value;
     }
+    // A colour whose space is gone goes with it.
+    if (Object.keys(kept).length !== Object.keys(known).length) changed = true;
     if (changed) setShared("space.colors", kept);
     // What the agent rows under the spaces are drawn from.
     this.terminals = terminals();
