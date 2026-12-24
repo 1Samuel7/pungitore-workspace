@@ -163,8 +163,8 @@ const GH_LIST = JSON.stringify([
 // says when it cannot.
 let ghFails = false;
 
-// Whether the guide that travels with the mod is there. The test takes it
-// away to see what the Ayuda panel says when there is nothing to read.
+// Whether the menu that travels with the mod is there. The test takes it
+// away to see what the Pungitore panel says when there is nothing to read.
 let menuMissing = false;
 
 // What the shared script answers when it cannot do its work: the test makes
