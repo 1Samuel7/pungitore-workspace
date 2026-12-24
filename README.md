@@ -69,7 +69,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   ├── commands/                 # status.md, start.md, install-setup.md
 │   │   ├── mods/                     # the twelve Herdr mods (deployed to ~/.config/herdr-app/mods/)
 │   │   │   ├── herdr-dock/           # the sidebar dock: theme, plan usage, notes
-│   │   │   ├── herdr-look/           # the per-space icon and colour dialog
+│   │   │   ├── herdr-look/           # the look of a project: its icon and colour
 │   │   │   ├── herdr-panel/          # the theme and plan-usage popup
 │   │   │   ├── herdr-pane/           # a copy of Herdr's pane mod
 │   │   │   ├── herdr-tabs/           # a copy of Herdr's tabs mod
@@ -340,6 +340,19 @@ nobody is in (ADR-0023). A switch of space is read at once rather than on the po
 and the block wears the colour that space wears in the sidebar (ADR-0024). The mods
 are deployed to `~/.config/herdr-app/mods/` by `scripts/install-setup.sh` (`--remove`
 takes them away again) and validated with `herdr-app check`.
+
+**Every project wears one colour, on every machine.** A space's colour used to live
+in the shared state of the machine that ran Herdr, under the space's id, and the ids
+are not the same on the desktop and on the laptop — so the same project wore two
+colours, and a space that was closed and opened again was born with a new one. The
+colour comes from the project now: the sidebar asks git for the remote of the folder
+a space works in, takes the repository's name from it, and derives a colour from
+that name with a hash and no state at all (ADR-0043). A project may also say what it
+wears, in its **Look File** — `.pungitore/look.json` at the root of the checkout —
+which holds a colour and an icon and travels with the project because it is
+committed with it (ADR-0044); the dialog that chooses them writes that file, and the
+button in it commits that one file and nothing else. The resolved colour is published
+in the key the mods already read, so none of them changed what they read (ADR-0045).
 
 **The rest of the setup** — the layout, the themes, the key bindings and the settings
 — ships in the same plugin, under `workspace/`, and the same installer writes it.
