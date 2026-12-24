@@ -1771,10 +1771,15 @@ try {
     JSON.stringify(publishedIcons),
   );
 
-  // A space on another machine has its Look File read there.
+  // A space on another machine has its Look File read there: the machine
+  // the space lives on resolves the look, not this one.
   check(
-    "the Look File is read on the machine the space lives on",
-    readLook.some((c) => c.options?.on === "desktop"),
+    "the Look File of a space on another machine is read on the machine the space lives on",
+    readLook.some(
+      (c) =>
+        c.options?.on === "desktop" &&
+        (c.args ?? []).includes("/home/marcos/PROJECTS/sanctuary/.pungitore/look.json"),
+    ),
     JSON.stringify(readLook.map((c) => [c.args, c.options])),
   );
   check(
@@ -1786,6 +1791,11 @@ try {
     "a space on another machine wears the icon of its Look File",
     publishedIcons.s13 === "🌊",
     JSON.stringify(publishedIcons),
+  );
+  check(
+    "the colour it wears is the one that machine holds, not one derived here",
+    published.s13 === "#d9649a" && published.s13 !== colour("sanctuary"),
+    JSON.stringify([published.s13, colour("sanctuary")]),
   );
 
   // The tabs and the pane header draw the same colour, out of the same key.
@@ -2063,21 +2073,71 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 30));
   const awayClicks = CLICKS.length;
   const awayTextBefore = TEXT.length;
+  let awayError = null;
   try {
     remote.render(cx);
   } catch (err) {
-    lookError = lookError ?? err;
+    awayError = err;
   }
   const awayText = TEXT.slice(awayTextBefore);
   check(
-    "a space on another machine says where its colour is changed",
-    awayText.some((s) => s.includes("desktop")),
+    "the dialog of a space on another machine renders without throwing",
+    !awayError,
+    awayError ? String(awayError.message) : "",
+  );
+
+  // The sentence that says where the colour of such a space is changed. It
+  // is found by what it says, not by where it sits, so that the heading
+  // about the machine cannot stand in for it.
+  const awaySentence = awayText.find((s) => /changed/i.test(s));
+  check(
+    "a space on another machine is told where its colour is changed",
+    !!awaySentence && /colour/i.test(awaySentence),
     awayText.join(" | ").slice(0, 300),
   );
   check(
+    "the sentence names the machine the space lives on",
+    !!awaySentence && awaySentence.includes("desktop"),
+    awayText.join(" | ").slice(0, 300),
+  );
+
+  // The buttons of that dialog: the one that closes it, and nothing else.
+  // Herdr's file API writes on this computer only, so a button that would
+  // write here would write the wrong file on the wrong computer.
+  const awayButtons = [...new Set(CLICK_IDS.slice(awayClicks))];
+  check(
     "a space on another machine offers no button that writes here",
-    !CLICK_IDS.slice(awayClicks).some((id) => /^(swatch|emoji|glyph)-/.test(String(id)) || id === "look-commit"),
-    CLICK_IDS.slice(awayClicks).join(", "),
+    awayButtons.length > 0 && awayButtons.every((id) => id === "look-close"),
+    awayButtons.join(", "),
+  );
+
+  // And none of them writes: every button of that dialog pressed, and
+  // nothing is written on this computer and nothing is committed.
+  const awayFiles = calls.files.length;
+  const awayGit = calls.exec.filter((c) => c.command === "git").length;
+  const awayLast = CLICKS.length;
+  for (let i = awayClicks; i < awayLast; i++) {
+    try {
+      CLICKS[i]({}, cx);
+    } catch (err) {
+      awayError = awayError ?? err;
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  check(
+    "the buttons of a space on another machine do not throw",
+    !awayError,
+    awayError ? String(awayError.message) : "",
+  );
+  check(
+    "no button of a space on another machine writes a file here",
+    calls.files.length === awayFiles,
+    JSON.stringify(calls.files.slice(awayFiles)),
+  );
+  check(
+    "no button of a space on another machine commits anything",
+    calls.exec.filter((c) => c.command === "git").length === awayGit,
+    JSON.stringify(calls.exec.filter((c) => c.command === "git").slice(awayGit).map((c) => c.args)),
   );
   check(
     "the Look File of a space on another machine is read there",
