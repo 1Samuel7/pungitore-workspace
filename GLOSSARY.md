@@ -170,3 +170,9 @@ The file inside a project that holds its Project Look — `.pungitore/look.json`
 at the root of the checkout. It is committed with the project, so it travels
 where the project travels.
 _Avoid_: config, settings, manifest
+
+**Help Guide**:
+The short Spanish guide the Help tab shows, written for the panel and shipped
+with the mod that shows it. It explains the setup from inside the window; the
+repository's own documents remain the long version.
+_Avoid_: help page, manual, handbook, documentation
