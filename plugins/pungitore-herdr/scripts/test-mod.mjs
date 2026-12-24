@@ -143,6 +143,13 @@ function element(label, initialId = null) {
           return proxy;
         };
       }
+      if (prop === "close_delay") {
+        return (ms) => {
+          const card = [...HOVERS].reverse().find((h) => h.id === currentId);
+          if (card) card.close = ms;
+          return proxy;
+        };
+      }
       if (prop === "anchor") {
         return (value) => {
           const card = [...HOVERS].reverse().find((h) => h.id === currentId);
@@ -1271,6 +1278,11 @@ try {
   check(
     "every hover card opens with no delay",
     pungitoreHovers.every((h) => h.ms === 0),
+    JSON.stringify(pungitoreHovers.slice(0, 3)),
+  );
+  check(
+    "every hover card closes with no delay",
+    pungitoreHovers.every((h) => h.close === 0),
     JSON.stringify(pungitoreHovers.slice(0, 3)),
   );
   check(

@@ -40,7 +40,7 @@ a click writes the command into the terminal in front — **without sending it**
     rules and the Learning Loop are in the file, ready to come back, but they
     are not on the panel for now.
 - **The description shows at once, to the left.** It is a `HoverCard` with
-  `open_delay(0)`, `close_delay(150)` and `anchor("right_center")`, not the
+  `open_delay(0)`, `close_delay(0)` and `anchor("right_center")`, not the
   shell's `tooltip`, because the shell's tooltip waits half a second before it
   shows and a menu is for moving through quickly. The card is pinned to the
   left of its button: the panel lives on the right of the window, and a card
