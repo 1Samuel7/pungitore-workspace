@@ -21,7 +21,7 @@ when you build it, and how you know it works.
 
 | Mod | What it is | Recipe |
 |---|---|---|
-| [`herdr-spaces`](../plugins/pungitore-herdr/mods/herdr-spaces) | The spaces list in the sidebar: every space a solid block of its own colour, grouped by machine, with the agents working in it under the space, in that colour a shade darker | [recipe](../plugins/pungitore-herdr/mods/herdr-spaces/RECIPE.md) |
+| [`herdr-spaces`](../plugins/pungitore-herdr/mods/herdr-spaces) | The spaces list in the sidebar: every space a solid block of the colour of its project, grouped by machine, with the agents working in it under the space, in that colour a shade darker | [recipe](../plugins/pungitore-herdr/mods/herdr-spaces/RECIPE.md) |
 | [`herdr-agents`](../plugins/pungitore-herdr/mods/herdr-agents) | The standalone agents list — kept, but no longer in the layout: the agents live under their space | [recipe](../plugins/pungitore-herdr/mods/herdr-agents/RECIPE.md) |
 | [`herdr-dock`](../plugins/pungitore-herdr/mods/herdr-dock) | The strip at the foot of the sidebar: the theme, how much of the plan is left, and the candidate lessons waiting for a decision | [recipe](../plugins/pungitore-herdr/mods/herdr-dock/RECIPE.md) |
 | [`herdr-tabs`](../plugins/pungitore-herdr/mods/herdr-tabs) | The tab bar, the active tab in the colour of its space, and the buttons that pick the right-hand panel | [recipe](../plugins/pungitore-herdr/mods/herdr-tabs/RECIPE.md) |

@@ -34,23 +34,46 @@ function check(name, condition, detail = "") {
 // --- the mock host ---------------------------------------------------------
 
 const STYLE_METHODS = [
-  "size", "size_full", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
+  "size", "size_full", "flex", "flex_none", "flex_1", "rounded", "rounded_full", "bg",
   "h_full", "max_h", "max_w", "min_w", "w_full",
-  "text_size", "text_color", "font_semibold", "font_medium", "truncate",
-  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "p", "h", "w", "items_center",
+  "text_size", "text_color", "font_semibold", "font_medium", "font_bold", "truncate",
+  "min_w", "min_h", "gap", "px", "py", "pb", "pt", "pl", "pr", "p", "h", "w", "items_center",
   "justify_between", "justify_end", "justify_center", "w_full", "children",
   "child", "id", "cursor_pointer", "hover", "on_click", "when",
-  "overflow_y_scrollbar", "border_1", "border_color", "border_t", "border_b",
-  "track_focus", "on_key_down", "on_mouse_down", "on_hover", "opacity", "spin",
+  "overflow_y_scrollbar", "overflow_x_scrollbar", "border", "border_1", "border_2", "border_color",
+  "border_t", "border_b", "border_l",
+  "track_focus", "track_scroll", "on_key_down", "on_mouse_down", "on_mouse_up",
+  "on_mouse_move", "on_hover", "on_size_change", "on_scroll_wheel", "opacity", "spin",
+  "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
+  "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
 ];
 
 const TEXT = []; // every string the view would show
 const CLICKS = []; // every click handler the view installed
+const CLICK_IDS = []; // the id of the element each handler belongs to
 const COLORS = []; // every colour the view would paint with
+
+// The handler of the button with that id, from that point on. A mod that
+// draws the same button twice (in two dialogs, say) is told apart by where
+// its handlers begin.
+function handlerFor(id, from = 0) {
+  for (let i = from; i < CLICKS.length; i++) if (CLICK_IDS[i] === id) return CLICKS[i];
+  return null;
+}
+
+// The handler of the last render that had one: the ids are the same in
+// every render of a dialog, so the first match belongs to an older one.
+function handlerForLast(id) {
+  for (let i = CLICKS.length - 1; i >= 0; i--) if (CLICK_IDS[i] === id) return CLICKS[i];
+  return null;
+}
 
 // An element: callable to continue the chain, and readable for its methods.
 // Anything else is the mistake this test exists to catch.
 function element(label) {
+  // The id the element was given, if any: it says which button a handler
+  // belongs to.
+  let currentId = null;
   const target = function () {
     return proxy;
   };
@@ -60,6 +83,12 @@ function element(label) {
       if (prop === "then" || prop === "toJSON" || prop === Symbol.toPrimitive) return undefined;
       if (!STYLE_METHODS.includes(prop)) {
         throw new TypeError(`${label}.${prop} is not a function`);
+      }
+      if (prop === "id") {
+        return (value) => {
+          currentId = String(value);
+          return proxy;
+        };
       }
       if (prop === "child" || prop === "children") {
         return (...args) => {
@@ -81,6 +110,7 @@ function element(label) {
       if (prop === "on_click") {
         return (handler) => {
           CLICKS.push(handler);
+          CLICK_IDS.push(currentId);
           return proxy;
         };
       }
@@ -96,7 +126,7 @@ function element(label) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], overlays: [], closed: [], writes: [], clones: [] };
+const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -119,6 +149,15 @@ let placeFails = null;
 // Whether the other machine is there. The test takes it away to see what the
 // picker says when it is not.
 let desktopAway = false;
+
+// Whether the mock's host makes the space a mod asks for, as Herdr makes
+// it: the app knows about it from then on. The picker tests above want a
+// world where the space is not there yet — they put the spaces they need
+// there by hand — so the test says when the mock makes one.
+let makesSpaces = false;
+
+// The ids the mock gives the spaces it makes.
+let madeSpaces = 0;
 
 // The space the window is showing. Its folder is where its *next* terminal
 // starts, and it is not where the work is: the terminal sits in /repo/src,
@@ -156,6 +195,102 @@ const panes = [
 ];
 
 const focus = { space: "s1", tab: "t1", pane: "p1", terminal: "t1", cwd: "/repo/src", shown: null, agent: null };
+
+// The repositories the mock machine holds. What git answers about a folder:
+// the checkout it stands in, the repository's own .git folder (which its
+// worktrees share), and the remote that names it. A folder that is not in
+// here is not a repository at all.
+const REPOS = {
+  "/repo/src": {
+    top: "/repo",
+    common: "/repo/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+  // A worktree of the same repository: its own folder, the repository's .git.
+  "/repo-feature": {
+    top: "/repo-feature",
+    common: "/repo/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+  "/home/u/Downloads/PROJECTS/PungitoreWorkspace": {
+    top: "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
+    common: "/home/u/Downloads/PROJECTS/PungitoreWorkspace/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+  "/home/u/Downloads/PROJECTS/obsidian-vault/src": {
+    top: "/home/u/Downloads/PROJECTS/obsidian-vault",
+    common: "/home/u/Downloads/PROJECTS/obsidian-vault/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout whose Look File is the project's own. The space works in a
+  // folder inside it: the Look File is at the root of the checkout.
+  "/repo-look/src": {
+    top: "/repo-look",
+    common: "/repo-look/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A worktree of that checkout, on a branch that carries another Look
+  // File: its own root, the repository's .git.
+  "/repo-look-branch/src": {
+    top: "/repo-look-branch",
+    common: "/repo-look/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout whose Look File cannot be parsed.
+  "/repo-broken": {
+    top: "/repo-broken",
+    common: "/repo-broken/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout whose Look File cannot be read.
+  "/repo-unreadable": {
+    top: "/repo-unreadable",
+    common: "/repo-unreadable/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // A checkout with no Look File at all.
+  "/repo-plain": {
+    top: "/repo-plain",
+    common: "/repo-plain/.git",
+    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  },
+  // "/folder-look" is in no REPOS on purpose: it is a folder that is not a
+  // repository, and its Look File lives in the folder itself.
+  // A checkout on the other machine.
+  "/home/marcos/PROJECTS/sanctuary": {
+    top: "/home/marcos/PROJECTS/sanctuary",
+    common: "/home/marcos/PROJECTS/sanctuary/.git",
+    remote: "https://github.com/1Samuel7/sanctuary.git",
+  },
+  // The same repository, checked out in the projects root of the other
+  // machine: the machine the picker opens it on.
+  "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace": {
+    top: "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+    common: "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace/.git",
+    remote: "https://github.com/1Samuel7/pungitore-workspace.git",
+  },
+};
+
+// The Look File of a project: `.pungitore/look.json` at the root of the
+// checkout, holding the colour and the icon the project wears. A root
+// that is not in here has no Look File.
+const LOOKS = {
+  "/repo-look/.pungitore/look.json": '{"color":"#c060d8","icon":"🚀"}',
+  "/repo-look-branch/.pungitore/look.json": '{"color":"#5b8def","icon":"svg:server"}',
+  // A file that cannot be parsed.
+  "/repo-broken/.pungitore/look.json": '{"color":"#c060d8", "icon":',
+  // The Look File of a folder that is not a repository: it lives in the
+  // folder itself.
+  "/folder-look/.pungitore/look.json": '{"color":"#b0895c","icon":"📦"}',
+  "/home/marcos/PROJECTS/sanctuary/.pungitore/look.json": '{"color":"#d9649a","icon":"🌊"}',
+};
+
+// The Look Files that cannot be read: the cat fails on them.
+const UNREADABLE = new Set(["/repo-unreadable/.pungitore/look.json"]);
+
+// The files on the mock machine's disk. The Look Files start here; what a
+// mod writes joins them, so the file is read back as it was left.
+const fileStore = { ...LOOKS };
 
 // The layout tree, as the app hands it over: the pane's frame and where its
 // header sits.
@@ -227,10 +362,16 @@ const mockHerdr = {
   layout: () => layout,
   focused: () => focus,
   props: () => overlayProps,
+  window: () => ({ active: true, platform: "linux" }),
+  settings: () => ({ zoom: 1 }),
   themes: () => [
     { name: "atom-one-dark", colors: { background: "#111", foreground: "#eee" } },
     { name: "tron-blue", colors: { background: "#000", foreground: "#fff" } },
   ],
+  // The core's own commands: the list of machines, as the sidebar asks for it.
+  hc: async (args) => ({ code: 0, stdout: JSON.stringify({ machines: [] }), stderr: "" }),
+  // Watching a folder on this computer: it never changes in the mock.
+  watchFolder: () => new Promise(() => {}),
   shared: (key) => store[key],
   setShared: (key, value) => {
     calls.writes.push({ key, value });
@@ -241,8 +382,11 @@ const mockHerdr = {
   checking: () => false,
   home: () => "/home/u",
   appHome: () => "/home/u/.config/herdr-app",
-  readTextFile: async (path) => {
+  readTextFile: async (path, options) => {
     calls.read.push(path);
+    calls.readOn.push(options?.on ?? null);
+    // A file on the disk: the Look File of a project, or one a mod wrote.
+    if (path in fileStore) return fileStore[path];
     if (path === "/repo/TODO.md") {
       return "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n";
     }
@@ -259,8 +403,71 @@ const mockHerdr = {
     }
     return null;
   },
+  // Herdr writes a file only if it still holds what was read: null creates
+  // it. A file that moved under the hand is refused.
+  writeTextFile: async (path, text, expected) => {
+    calls.files.push({ path, text, expected });
+    const current = path in fileStore ? fileStore[path] : null;
+    if (current !== expected) {
+      const err = new Error(`the file changed under the hand: ${path}`);
+      err.code = "ESTALE";
+      throw err;
+    }
+    fileStore[path] = text;
+    return null;
+  },
   exec: async (command, args, options) => {
     calls.exec.push({ command, args, options });
+    if (command === "git") {
+      // What git answers about a folder: the checkout it stands in, the
+      // repository's own .git folder, the remote that names it, the branch and
+      // the counts. A folder that is not a repository says so.
+      const repo = REPOS[options?.cwd];
+      const notARepo = {
+        code: 128,
+        stdout: "",
+        stderr: "fatal: not a git repository (or any of the parent directories): .git",
+      };
+      if ((args ?? []).includes("--show-toplevel")) {
+        return repo ? { code: 0, stdout: `${repo.top}\n`, stderr: "" } : notARepo;
+      }
+      if ((args ?? []).includes("--git-common-dir")) {
+        return repo ? { code: 0, stdout: `${repo.common}\n`, stderr: "" } : notARepo;
+      }
+      if ((args ?? []).includes("get-url")) {
+        return repo?.remote
+          ? { code: 0, stdout: `${repo.remote}\n`, stderr: "" }
+          : { code: 1, stdout: "", stderr: "error: No such remote 'origin'" };
+      }
+      if ((args ?? []).includes("symbolic-ref")) {
+        return { code: 0, stdout: "refs/heads/main\n", stderr: "" };
+      }
+      if ((args ?? []).includes("rev-list")) {
+        return { code: 0, stdout: "0\t0\n", stderr: "" };
+      }
+      // Staging a file and committing it: what the Look dialog does when the
+      // person asks for the commit.
+      if ((args ?? []).includes("add")) {
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      if ((args ?? []).includes("commit")) {
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      return { code: 1, stdout: "", stderr: "unknown git command" };
+    }
+    if (command === "cat") {
+      // The Look File of a project. A file that is not there, or one that
+      // cannot be read, says so the way the shell does.
+      const path = (args ?? [])[0];
+      if (UNREADABLE.has(path)) {
+        return { code: 1, stdout: "", stderr: `cat: ${path}: Permission denied` };
+      }
+      const content = fileStore[path];
+      if (content === undefined) {
+        return { code: 1, stdout: "", stderr: `cat: ${path}: No such file or directory` };
+      }
+      return { code: 0, stdout: content, stderr: "" };
+    }
     if (command === "grep") {
       // The Learning Loop publishes one marker per staging file.
       return {
@@ -367,6 +574,18 @@ const mockHerdr = {
   },
   run: (name, args) => {
     calls.run.push({ name, args });
+    // The space a mod asks for is made, as Herdr makes it: the app knows
+    // about it from then on.
+    if (makesSpaces && name === "space.new") {
+      spaces.push({
+        id: `s${100 + madeSpaces++}`,
+        name: args?.name ?? "",
+        folder: args?.folder ?? null,
+        machine: args?.machine || null,
+        active: false,
+        tabs: [],
+      });
+    }
     return null;
   },
   notify: (n) => {
@@ -393,6 +612,7 @@ let mockCx = null;
 const mockBase = {
   h_flex: () => element("h_flex"),
   v_flex: () => element("v_flex"),
+  ScrollHandle: { new: () => ({ scroll_to_item: () => {} }) },
   Input: { new: () => element("Input") },
   InputState: {
     // A state that remembers what it is given: a mod that filters by what
@@ -567,14 +787,22 @@ try {
     );
   }
 
-  const load = async (name) => {
+  const loadModule = async (name) => {
     const target = join(root, `${name}.mjs`);
     // Herdr's `fs` is not Node's: point the mod at the shim, so a call the
     // shim does not have fails here instead of inside Herdr.
     const source = readFileSync(join(MODS, name, "main.js"), "utf8").replace(/"fs\/promises"/g, '"fs-promises-mock"');
     writeFileSync(target, source);
-    const mod = await import(pathToFileURL(target).href);
-    return mod.default;
+    return await import(pathToFileURL(target).href);
+  };
+
+  const load = async (name) => (await loadModule(name)).default;
+
+  // The window's own storage: what the mods remember between restarts.
+  globalThis.localStorage ??= {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
   };
 
   const cx = {
@@ -1261,6 +1489,7 @@ try {
   // A machine that is not there is said in a sentence, and nothing is tried.
   desktopAway = true;
   const awayBefore = TEXT.length;
+  const awayMade = calls.run.filter((c) => c.name === "space.new").length;
   CLICKS[machineClicks]({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   elsewhere.render(cx);
@@ -1270,7 +1499,690 @@ try {
     away.some((s) => s.includes("no está conectada")),
     away.join(" | ").slice(0, 200),
   );
+  check(
+    "and nothing is opened",
+    calls.run.filter((c) => c.name === "space.new").length === awayMade,
+    JSON.stringify(calls.run.filter((c) => c.name === "space.new")),
+  );
   desktopAway = false;
+
+  // --- the project look ----------------------------------------------------
+  //
+  // Every space wears the colour of its project, and the same project wears
+  // the same colour on every machine. The project of a space is found from
+  // the folder it works in: a repository is named by its remote, a folder
+  // that is not a repository is a project of its own, and a space with
+  // neither is named after the space. The colour is derived from that name
+  // with a hash and with no state at all.
+  console.log("the project look");
+
+  // Two more spaces for the sidebar to answer about: a worktree of the
+  // repository the first space works in, and a space with nothing behind it.
+  spaces.push({
+    id: "s6", name: "feature", folder: "/repo-feature", machine: null,
+    active: false, tabs: [{ id: "t6", name: "zsh", active: true }],
+  });
+  spaces.push({
+    id: "s7", name: "Empty Space", folder: null, machine: null,
+    active: false, tabs: [],
+  });
+
+  // Six more places for the Look File to be answered about: a checkout that
+  // has one, a worktree on a branch that carries another one, a checkout
+  // whose Look File is broken, one whose Look File cannot be read, one with
+  // no Look File at all, and one that lives on the other machine.
+  spaces.push({
+    id: "s8", name: "look", folder: "/repo-look/src", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s9", name: "plain", folder: "/repo-plain", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s10", name: "broken", folder: "/repo-broken", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s11", name: "unreadable", folder: "/repo-unreadable", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s12", name: "branch", folder: "/repo-look-branch/src", machine: null,
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s13", name: "sanctuary", folder: "/home/marcos/PROJECTS/sanctuary", machine: "desktop",
+    active: false, tabs: [],
+  });
+  spaces.push({
+    id: "s14", name: "folder", folder: "/folder-look", machine: null,
+    active: false, tabs: [],
+  });
+
+  const sidebarModule = await loadModule("herdr-spaces");
+  const sidebar = new sidebarModule.default({});
+  sidebar.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // The sidebar asks git about every place it shows, on a timer of its own.
+  sidebar.checkNew(cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const coloursBefore = COLORS.length;
+  const textBefore = TEXT.length;
+  sidebar.render(cx);
+  const worn = COLORS.slice(coloursBefore);
+  const listed = TEXT.slice(textBefore);
+
+  // The colour of a project: a pure function of its name. The same name
+  // gives the same colour on every machine, and two names do not give the
+  // same colour.
+  const colour = sidebarModule.projectColour;
+  check("the same name gives the same colour", colour("pungitore-workspace") === colour("pungitore-workspace"));
+  check(
+    "two names do not give the same colour",
+    colour("pungitore-workspace") !== colour("repo"),
+    `${colour("pungitore-workspace")} and ${colour("repo")}`,
+  );
+  check(
+    "the colour is one of Herdr's own swatches",
+    sidebarModule.SWATCHES.includes(colour("pungitore-workspace")),
+    JSON.stringify(sidebarModule.SWATCHES),
+  );
+
+  // The colour published in the key the other mods read.
+  const published = calls.writes.filter((w) => w.key === "space.colors").pop()?.value ?? {};
+  check(
+    "a repository is named by its remote, not by the folder it sits in",
+    published.s1 === colour("pungitore-workspace"),
+    JSON.stringify(published),
+  );
+  check(
+    "a folder that is not a repository is a project of its own",
+    published.s2 === colour("other"),
+    JSON.stringify(published),
+  );
+  check(
+    "a worktree wears the colour of its repository",
+    published.s6 === published.s1,
+    JSON.stringify(published),
+  );
+  check(
+    "a space with neither a folder nor a repository is named after the space",
+    published.s7 === colour("Empty Space"),
+    JSON.stringify(published),
+  );
+  check(
+    "the machine's own colours decide nothing",
+    published.s1 !== "#22a99a" && published.s2 !== "#e3814f",
+    JSON.stringify(published),
+  );
+  check(
+    "the colour is published in the key the other mods read",
+    calls.writes.some((w) => w.key === "space.colors"),
+    JSON.stringify(calls.writes.map((w) => w.key)),
+  );
+
+  // The colour of a row: the colour of its project, deepened so the white
+  // letters read on it.
+  const deepen = (c, amount) => {
+    const n = parseInt(c.slice(1), 16);
+    const mix = (v) => Math.round(v * (1 - amount));
+    const out = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => mix(v).toString(16).padStart(2, "0"));
+    return `#${out.join("")}`;
+  };
+  const repoGround = deepen(colour("pungitore-workspace"), 0.34);
+  check(
+    "the row wears the colour of the project",
+    worn.some((c) => c.value === repoGround),
+    JSON.stringify(worn.slice(0, 10)),
+  );
+  check(
+    "the worktree's row wears the colour of the repository",
+    worn.filter((c) => c.value === repoGround).length >= 2,
+    JSON.stringify(worn.filter((c) => c.value === repoGround)),
+  );
+  check(
+    "the name of the folder does not decide the colour",
+    !worn.some((c) => c.value === deepen(colour("repo"), 0.34)),
+    JSON.stringify(worn.slice(0, 10)),
+  );
+  check(
+    "the row of a space with nothing behind it wears the colour of its name",
+    worn.some((c) => c.value === deepen(colour("Empty Space"), 0.34)),
+    JSON.stringify(worn.slice(0, 10)),
+  );
+  check(
+    "the space is still listed by its own name",
+    listed.includes("PungitorePlugin"),
+    listed.join(" | ").slice(0, 200),
+  );
+
+  // The Look File: the file at the root of the checkout that holds the
+  // colour and the icon the project wears. It travels with the project
+  // because it is committed with it.
+  console.log("the look file");
+
+  const publishedIcons = calls.writes.filter((w) => w.key === "herdr.spaceIcons").pop()?.value ?? {};
+  const readLook = calls.exec.filter((c) => c.command === "cat");
+
+  // The file is a plain file, and its shape is asserted directly: a colour
+  // and an icon, either of which may be missing.
+  const lookOf = sidebarModule.lookOf;
+  const both = lookOf('{"color":"#e2564a","icon":"🚀"}');
+  check("a Look File holds the colour and the icon", both?.color === "#e2564a" && both?.icon === "🚀", JSON.stringify(both));
+  check(
+    "either of them may be missing",
+    lookOf('{"color":"#e2564a"}')?.icon === null && lookOf('{"icon":"🚀"}')?.color === null,
+    JSON.stringify([lookOf('{"color":"#e2564a"}'), lookOf('{"icon":"🚀"}')]),
+  );
+  check("a colour that is not a hex holds nothing", lookOf('{"color":"red"}') === null);
+  check("a file that is not JSON holds nothing", lookOf("{") === null);
+
+  // A project with a Look File wears the colour the file holds.
+  check(
+    "a project with a Look File wears the colour the file holds",
+    published.s8 === "#c060d8",
+    JSON.stringify(published),
+  );
+  check(
+    "the derived colour is not used when the file holds one",
+    published.s8 !== colour("obsidian-vault"),
+    `${published.s8} and ${colour("obsidian-vault")}`,
+  );
+  check(
+    "the Look File is read at the root of the checkout",
+    readLook.some((c) => (c.args ?? []).includes("/repo-look/.pungitore/look.json")),
+    JSON.stringify(readLook.map((c) => c.args)),
+  );
+  check(
+    "the Look File is not read in the folder the space works in",
+    !readLook.some((c) => (c.args ?? []).includes("/repo-look/src/.pungitore/look.json")),
+    JSON.stringify(readLook.map((c) => c.args)),
+  );
+
+  // The icon travels in the same file, in the key the mods already read.
+  check(
+    "the Look File's icon is published in the key the mods read",
+    publishedIcons.s8 === "🚀",
+    JSON.stringify(publishedIcons),
+  );
+  check(
+    "the row wears the icon of the file",
+    listed.includes("🚀"),
+    listed.join(" | ").slice(0, 200),
+  );
+
+  // A project with no Look File wears the derived colour.
+  check(
+    "a project with no Look File wears the derived colour",
+    published.s9 === colour("obsidian-vault"),
+    JSON.stringify(published),
+  );
+
+  // A Look File that cannot be parsed, and one that cannot be read, wear
+  // the derived colour too: a bad file never leaves a space without one.
+  check(
+    "a Look File that cannot be parsed wears the derived colour",
+    published.s10 === colour("obsidian-vault"),
+    JSON.stringify(published),
+  );
+  check(
+    "a Look File that cannot be read wears the derived colour",
+    published.s11 === colour("obsidian-vault"),
+    JSON.stringify(published),
+  );
+  check(
+    "a Look File that is broken leaves no icon behind",
+    !publishedIcons.s10 && !publishedIcons.s11,
+    JSON.stringify(publishedIcons),
+  );
+
+  // The Look File is read at the root of the checkout, so a worktree
+  // carries the file of the branch it is on.
+  check(
+    "a worktree carries the Look File of its branch",
+    published.s12 === "#5b8def",
+    JSON.stringify(published),
+  );
+  check(
+    "the branch's Look File is not the checkout's",
+    published.s12 !== published.s8,
+    JSON.stringify(published),
+  );
+  check(
+    "the branch's icon is published too",
+    publishedIcons.s12 === "svg:server",
+    JSON.stringify(publishedIcons),
+  );
+  check(
+    "a branch without a Look File falls back to the derived colour",
+    published.s6 === colour("pungitore-workspace"),
+    JSON.stringify(published),
+  );
+
+  // A folder that is not a repository has its Look File in the folder.
+  check(
+    "a folder that is not a repository has its Look File in the folder",
+    published.s14 === "#b0895c",
+    JSON.stringify(published),
+  );
+  check(
+    "the Look File of a folder is read in the folder",
+    readLook.some((c) => (c.args ?? []).includes("/folder-look/.pungitore/look.json")),
+    JSON.stringify(readLook.map((c) => c.args)),
+  );
+  check(
+    "the icon of a folder is published too",
+    publishedIcons.s14 === "📦",
+    JSON.stringify(publishedIcons),
+  );
+
+  // A space on another machine has its Look File read there: the machine
+  // the space lives on resolves the look, not this one.
+  check(
+    "the Look File of a space on another machine is read on the machine the space lives on",
+    readLook.some(
+      (c) =>
+        c.options?.on === "desktop" &&
+        (c.args ?? []).includes("/home/marcos/PROJECTS/sanctuary/.pungitore/look.json"),
+    ),
+    JSON.stringify(readLook.map((c) => [c.args, c.options])),
+  );
+  check(
+    "a space on another machine wears the colour of its Look File",
+    published.s13 === "#d9649a",
+    JSON.stringify(published),
+  );
+  check(
+    "a space on another machine wears the icon of its Look File",
+    publishedIcons.s13 === "🌊",
+    JSON.stringify(publishedIcons),
+  );
+  check(
+    "the colour it wears is the one that machine holds, not one derived here",
+    published.s13 === "#d9649a" && published.s13 !== colour("sanctuary"),
+    JSON.stringify([published.s13, colour("sanctuary")]),
+  );
+
+  // The tabs and the pane header draw the same colour, out of the same key.
+  console.log("the tabs and the pane header wear it too");
+  const tabsBefore = COLORS.length;
+  const Tabs = await load("herdr-tabs");
+  const tabs = new Tabs({});
+  tabs.init(undefined, cx);
+  tabs.render(cx);
+  const tabWorn = COLORS.slice(tabsBefore);
+  check(
+    "the tab wears the colour of the space it belongs to",
+    tabWorn.some((c) => c.value === deepen(published.s2, 0.4)),
+    JSON.stringify(tabWorn.slice(0, 10)),
+  );
+
+  const headerBefore = COLORS.length;
+  overlayProps = { pane: "p1" };
+  const PaneMod = await load("herdr-pane");
+  const paneHeader = new PaneMod({});
+  paneHeader.init(undefined, cx);
+  paneHeader.render(cx);
+  const paneWorn = COLORS.slice(headerBefore);
+  check(
+    "the pane header wears the colour of the space the pane lives in",
+    paneWorn.some((c) => c.value === deepen(published.s1, 0.4)),
+    JSON.stringify(paneWorn.slice(0, 10)),
+  );
+
+  // --- the repository the picker opens -------------------------------------
+  //
+  // The picker opens a repository as a space: the space is made where the
+  // checkout is, on the machine the person asked for. The colour of that
+  // space is the colour of its project, and it is the sidebar that resolves
+  // it — it asks git about every space it shows, and the space the picker
+  // made is one of them. The picker writes no colour of its own: what it
+  // gives the sidebar is the folder the checkout lives in, and from there
+  // the project is found (ADR-0041, ADR-0043, ADR-0045).
+  console.log("the repository the picker opens");
+
+  // From here on the mock makes the space a mod asks for, so that the
+  // sidebar has one to answer about.
+  makesSpaces = true;
+
+  overlayProps = { mode: "list", machine: "desktop", overlay: "ov9" };
+  const Opener = await load("herdr-repos");
+  const onDesktop = new Opener({});
+  onDesktop.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const openedBase = CLICKS.length;
+  onDesktop.render(cx);
+  // The repositories, newest first: the third one is the repository whose
+  // checkout sits in a folder that is not named after it.
+  const openRow = (row) => CLICKS[openedBase + row * 2];
+
+  openRow(2)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const madeSpace = spaces.find(
+    (s) => s.machine === "desktop" && s.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+  );
+  check(
+    "the picker makes the space where the checkout is",
+    !!madeSpace && madeSpace.name === "pungitore-workspace",
+    JSON.stringify(spaces.map((s) => [s.id, s.name, s.folder, s.machine])),
+  );
+
+  // The sidebar asks git about the space the picker made, and finds its
+  // project the way it finds every space's.
+  sidebar.checkNew(cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const openedRowBefore = COLORS.length;
+  sidebar.render(cx);
+  const openedWorn = COLORS.slice(openedRowBefore);
+  const publishedOpened = calls.writes.filter((w) => w.key === "space.colors").pop()?.value ?? {};
+
+  check(
+    "a repository opened by the picker wears the colour of its project",
+    publishedOpened[madeSpace?.id] === colour("pungitore-workspace"),
+    JSON.stringify(publishedOpened),
+  );
+  check(
+    "and not the teal the mods fall back to",
+    !!publishedOpened[madeSpace?.id] && publishedOpened[madeSpace.id] !== "#22a99a",
+    JSON.stringify(publishedOpened),
+  );
+  check(
+    "the picker and the sidebar agree about the colour of the same repository",
+    // The picker names the space after the repository; the sidebar colours
+    // it after the repository its remote names. The folder it sits in
+    // decides nothing.
+    publishedOpened[madeSpace?.id] === colour("pungitore-workspace") &&
+      publishedOpened[madeSpace.id] !== colour("PungitoreWorkspace"),
+    JSON.stringify([publishedOpened[madeSpace?.id], colour("pungitore-workspace"), colour("PungitoreWorkspace")]),
+  );
+  check(
+    "a repository opened on the other machine wears the same colour as the same repository opened on this one",
+    publishedOpened[madeSpace?.id] === published.s3 && published.s3 === colour("pungitore-workspace"),
+    JSON.stringify([publishedOpened[madeSpace?.id], published.s3]),
+  );
+  check(
+    "and the project of that space is looked for where the space lives",
+    calls.exec.some(
+      (c) =>
+        c.command === "cat" &&
+        c.options?.on === "desktop" &&
+        String((c.args ?? [])[0]).startsWith("/home/marcos/Downloads/PROJECTS/PungitoreWorkspace"),
+    ),
+    JSON.stringify(calls.exec.filter((c) => c.command === "cat").map((c) => [c.args, c.options])),
+  );
+  check(
+    "the row of the space the picker made wears the colour of the project",
+    openedWorn.some((c) => c.value === deepen(colour("pungitore-workspace"), 0.34)),
+    JSON.stringify(openedWorn.slice(0, 10)),
+  );
+  check(
+    "opening a repository changes no other space's colour",
+    Object.entries(published).every(([id, c]) => publishedOpened[id] === c),
+    JSON.stringify([published, publishedOpened]),
+  );
+
+  // The repository is opened again: the space that is already open is
+  // brought to the front, and no second space is made for it.
+  const openedBefore = calls.run.filter(
+    (c) => c.name === "space.new" && c.args.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+  ).length;
+  openRow(2)({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the space that is already open is brought to the front",
+    calls.run.some((c) => c.name === "space.select" && c.args.id === madeSpace?.id),
+    JSON.stringify(calls.run.filter((c) => c.name.startsWith("space."))),
+  );
+  check(
+    "and no second space is made for it",
+    calls.run.filter(
+      (c) => c.name === "space.new" && c.args.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+    ).length === openedBefore,
+    JSON.stringify(calls.run.filter((c) => c.name === "space.new")),
+  );
+  check(
+    "and it still wears the colour of its project",
+    publishedOpened[madeSpace?.id] === colour("pungitore-workspace"),
+    JSON.stringify(publishedOpened),
+  );
+
+  // --- the look dialog ----------------------------------------------------
+  //
+  // The dialog that chooses the look of a project writes the project's Look
+  // File, at the root of the checkout, and offers a button that commits that
+  // one file and nothing else. The mod writes; the person commits.
+  console.log("the look dialog");
+
+  const lookModule = await loadModule("herdr-look");
+
+  // The colours the dialog offers and the colours the sidebar derives from
+  // are the same fourteen swatches. The two mods are copied separately and
+  // cannot import each other, so this is what keeps them from drifting.
+  check(
+    "the dialog offers the same swatches the sidebar derives from",
+    JSON.stringify(lookModule.SWATCHES) === JSON.stringify(sidebarModule.SWATCHES),
+    `${JSON.stringify(lookModule.SWATCHES)} and ${JSON.stringify(sidebarModule.SWATCHES)}`,
+  );
+  check("the swatches are the fourteen of Herdr", lookModule.SWATCHES?.length === 14, String(lookModule.SWATCHES?.length));
+
+  // The dialog and the sidebar read the Look File the same way.
+  const samples = ['{"color":"#e2564a","icon":"🚀"}', '{"color":"#e2564a"}', '{"icon":"🚀"}', '{"color":"red"}', "{", "[]"];
+  check(
+    "the dialog and the sidebar read the Look File the same way",
+    samples.every((s) => JSON.stringify(lookModule.lookOf(s)) === JSON.stringify(sidebarModule.lookOf(s))),
+    JSON.stringify(samples.map((s) => [lookModule.lookOf(s), sidebarModule.lookOf(s)])),
+  );
+
+  overlayProps = { space: "s1", overlay: "ov-look" };
+  const look = new lookModule.default({});
+  look.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  let lookError = null;
+  try {
+    look.render(cx);
+  } catch (err) {
+    lookError = err;
+  }
+  check("renders without throwing", !lookError, lookError ? String(lookError.message) : "");
+
+  // Choosing a colour writes the Look File of the project. The space works
+  // in /repo/src; the file lives at the root of the checkout, in /repo.
+  const swatch = handlerFor("swatch-e2564a");
+  check("the colour swatches are there", !!swatch);
+  swatch?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const written = calls.files.find((w) => w.path === "/repo/.pungitore/look.json");
+  check("choosing a colour writes the Look File", !!written, JSON.stringify(calls.files));
+  check("the file holds the colour", !!written && JSON.parse(written.text).color === "#e2564a", written?.text);
+  check(
+    "the file is not written in the folder the space works in",
+    !calls.files.some((w) => w.path === "/repo/src/.pungitore/look.json"),
+    JSON.stringify(calls.files.map((w) => w.path)),
+  );
+  check(
+    "nothing is committed until the person presses the button",
+    !calls.exec.some((c) => (c.args ?? []).includes("commit")),
+    JSON.stringify(calls.exec.map((c) => c.args)),
+  );
+
+  // Choosing an icon keeps the colour, and the icon travels in the same file.
+  const rocket = handlerFor("emoji-128640");
+  check("the emoji are there", !!rocket);
+  rocket?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const withIcon = calls.files.filter((w) => w.path === "/repo/.pungitore/look.json").pop();
+  check("choosing an icon keeps the colour", !!withIcon && JSON.parse(withIcon.text).color === "#e2564a", withIcon?.text);
+  check("the file holds the icon too", !!withIcon && JSON.parse(withIcon.text).icon === "🚀", withIcon?.text);
+
+  // "Let Herdr choose" takes the colour away and leaves the icon.
+  const automatic = handlerFor("look-color-auto");
+  check("the button that lets Herdr choose is there", !!automatic);
+  automatic?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const chosen = calls.files.filter((w) => w.path === "/repo/.pungitore/look.json").pop();
+  check("'Let Herdr choose' takes the colour out of the file", !!chosen && (JSON.parse(chosen.text).color ?? null) === null, chosen?.text);
+  check("'Let Herdr choose' leaves the icon", !!chosen && JSON.parse(chosen.text).icon === "🚀", chosen?.text);
+
+  // The colour comes back, and the file holds both again.
+  swatch?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const bothAgain = calls.files.filter((w) => w.path === "/repo/.pungitore/look.json").pop();
+  check(
+    "the colour comes back and the icon stays",
+    !!bothAgain && JSON.parse(bothAgain.text).color === "#e2564a" && JSON.parse(bothAgain.text).icon === "🚀",
+    bothAgain?.text,
+  );
+
+  // The button that commits the Look File, and nothing else.
+  const commit = handlerFor("look-commit");
+  check("the commit button is there", !!commit);
+  const execBefore = calls.exec.length;
+  commit?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const git = calls.exec.slice(execBefore).filter((c) => c.command === "git");
+  const staged = git.find((c) => (c.args ?? []).includes("add"));
+  const committed = git.find((c) => (c.args ?? []).includes("commit"));
+  check(
+    "the button stages the Look File",
+    !!staged && (staged.args ?? []).includes(".pungitore/look.json"),
+    JSON.stringify(git.map((c) => c.args)),
+  );
+  check(
+    "the commit carries the Look File alone",
+    !!committed &&
+      committed.args[committed.args.length - 1] === ".pungitore/look.json" &&
+      committed.args.filter((a) => String(a).startsWith(".")).length === 1,
+    JSON.stringify(committed?.args),
+  );
+  check(
+    "the commit is made in the checkout, not in the folder the space works in",
+    !!committed && committed.options?.cwd === "/repo",
+    JSON.stringify(committed?.options),
+  );
+  check(
+    "the commit says what changed and why",
+    !!committed &&
+      committed.args.some((a) => String(a).includes("#e2564a")) &&
+      committed.args.some((a) => String(a).includes("same look on every machine")),
+    JSON.stringify(committed?.args),
+  );
+
+  // A space that lives on another machine: its Look File is read there, and
+  // it cannot be written from here — Herdr's file API writes on this
+  // computer only.
+  overlayProps = { space: "s13", overlay: "ov-away" };
+  const remote = new lookModule.default({});
+  remote.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const awayClicks = CLICKS.length;
+  const awayTextBefore = TEXT.length;
+  let awayError = null;
+  try {
+    remote.render(cx);
+  } catch (err) {
+    awayError = err;
+  }
+  const awayText = TEXT.slice(awayTextBefore);
+  check(
+    "the dialog of a space on another machine renders without throwing",
+    !awayError,
+    awayError ? String(awayError.message) : "",
+  );
+
+  // The sentence that says where the colour of such a space is changed. It
+  // is found by what it says, not by where it sits, so that the heading
+  // about the machine cannot stand in for it.
+  const awaySentence = awayText.find((s) => /changed/i.test(s));
+  check(
+    "a space on another machine is told where its colour is changed",
+    !!awaySentence && /colour/i.test(awaySentence),
+    awayText.join(" | ").slice(0, 300),
+  );
+  check(
+    "the sentence names the machine the space lives on",
+    !!awaySentence && awaySentence.includes("desktop"),
+    awayText.join(" | ").slice(0, 300),
+  );
+
+  // The buttons of that dialog: the one that closes it, and nothing else.
+  // Herdr's file API writes on this computer only, so a button that would
+  // write here would write the wrong file on the wrong computer.
+  const awayButtons = [...new Set(CLICK_IDS.slice(awayClicks))];
+  check(
+    "a space on another machine offers no button that writes here",
+    awayButtons.length > 0 && awayButtons.every((id) => id === "look-close"),
+    awayButtons.join(", "),
+  );
+
+  // And none of them writes: every button of that dialog pressed, and
+  // nothing is written on this computer and nothing is committed.
+  const awayFiles = calls.files.length;
+  const awayGit = calls.exec.filter((c) => c.command === "git").length;
+  const awayLast = CLICKS.length;
+  for (let i = awayClicks; i < awayLast; i++) {
+    try {
+      CLICKS[i]({}, cx);
+    } catch (err) {
+      awayError = awayError ?? err;
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  check(
+    "the buttons of a space on another machine do not throw",
+    !awayError,
+    awayError ? String(awayError.message) : "",
+  );
+  check(
+    "no button of a space on another machine writes a file here",
+    calls.files.length === awayFiles,
+    JSON.stringify(calls.files.slice(awayFiles)),
+  );
+  check(
+    "no button of a space on another machine commits anything",
+    calls.exec.filter((c) => c.command === "git").length === awayGit,
+    JSON.stringify(calls.exec.filter((c) => c.command === "git").slice(awayGit).map((c) => c.args)),
+  );
+  check(
+    "the Look File of a space on another machine is read there",
+    calls.readOn.includes("desktop"),
+    JSON.stringify(calls.readOn),
+  );
+  check(
+    "the Look File of a space on this computer is read here",
+    calls.readOn.includes(null),
+    JSON.stringify(calls.readOn),
+  );
+
+  // Two clicks in a row, on two different colours: the second arrives while
+  // the first write is still in flight, so the file it is compared against
+  // has already moved. The second click must not be refused with a sentence
+  // about a file that changed under the hand — and the colour that was
+  // clicked last must be the one that is left.
+  overlayProps = { space: "s1", overlay: "ov-race" };
+  const race = new lookModule.default({});
+  race.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  race.render(cx);
+  const raceBefore = TEXT.length;
+  handlerForLast("swatch-3fae6a")?.({}, cx);
+  handlerForLast("swatch-e2564a")?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  race.render(cx);
+  const raceText = TEXT.slice(raceBefore);
+  check(
+    "two clicks in a row are not an error",
+    !raceText.some((s) => s.includes("could not be written")),
+    raceText.join(" | ").slice(0, 200),
+  );
+  check(
+    "and the colour that was clicked last is the one that is left",
+    JSON.parse(calls.files.filter((w) => w.path === "/repo/.pungitore/look.json").pop()?.text ?? "{}").color === "#e2564a",
+    JSON.stringify(calls.files.slice(-3).map((w) => w.text)),
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
