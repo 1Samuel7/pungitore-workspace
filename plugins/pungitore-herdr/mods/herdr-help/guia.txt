@@ -1,0 +1,21 @@
+# Los tres plugins
+
+Pungitore-core lleva el ciclo de trabajo: la orientación, el estado del repositorio, las reglas globales y las cuatro Hard Rules. Pungitore-herdr es el puente a Herdr: el panel de la derecha, los mods y la instalación que los deja en su sitio. Pungitore-learning es el Learning Loop: recoge lo que se aprende en una sesión y lo convierte en lo que las sesiones siguientes leen.
+
+# Los comandos de orientación
+
+Viven en pungitore-core. /start dice dónde está el trabajo y qué toca primero. /next da una sola acción: la siguiente. /status informa del estado —la rama, los to-dos, la etapa— sin decir qué hacer.
+
+# Las Hard Rules
+
+Las cuatro reglas que no admiten excepción: una decisión que cambia el diseño se escribe como ADR en docs/adr; una palabra nueva del proyecto tiene su línea en GLOSSARY.md; una regla que no admite excepción es un hook y nunca prosa, porque bloquea la acción; y las herramientas de terceros se quedan en el mínimo, con lo que se deja fuera anotado.
+
+# El Learning Loop
+
+Cuando una sesión termina, el loop anota lo que en ella se aprendió y lo deja a la espera. De ahí sale, cuando alguien lo revisa, una skill o una regla que las sesiones siguientes leen. El loop también poda: lo que no se usa, se archiva.
+
+---
+
+Las combinaciones de teclas no se copian aquí: están en la ayuda de Herdr.
+
+La versión larga de todo esto vive en el repositorio: README.md, GLOSSARY.md y docs/herdr-setup.md.

@@ -153,6 +153,13 @@
                       "content": {
                         "mod": "herdr-models"
                       }
+                    },
+                    {
+                      "id": "help",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-help"
+                      }
                     }
                   ],
                   "active": "files"

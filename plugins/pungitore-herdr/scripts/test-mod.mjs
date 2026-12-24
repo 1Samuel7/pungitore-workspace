@@ -13,13 +13,27 @@
 //
 // Run it: node plugins/pungitore-herdr/scripts/test-mod.mjs
 
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODS = join(HERE, "..", "mods");
+
+// The repository itself: the guide is checked against what this repository
+// holds, so the names in it cannot go stale behind the panel.
+const REPO = join(HERE, "..", "..", "..");
+
+// The guide that travels with the mod: the file the panel reads. It is read
+// here and not imported, so a guide that is missing is a failing check and
+// not a crash of the suite.
+let GUIDE = "";
+try {
+  GUIDE = readFileSync(join(MODS, "herdr-help", "guia.txt"), "utf8");
+} catch {
+  GUIDE = "";
+}
 
 let failures = 0;
 function check(name, condition, detail = "") {
@@ -141,6 +155,10 @@ const GH_LIST = JSON.stringify([
 // Whether gh can answer. The test makes it go quiet to see what the picker
 // says when it cannot.
 let ghFails = false;
+
+// Whether the guide that travels with the mod is there. The test takes it
+// away to see what the Ayuda panel says when there is nothing to read.
+let guideMissing = false;
 
 // What the shared script answers when it cannot do its work: the test makes
 // it say "there is no gh here" to see what the picker says about that.
@@ -387,6 +405,11 @@ const mockHerdr = {
     calls.readOn.push(options?.on ?? null);
     // A file on the disk: the Look File of a project, or one a mod wrote.
     if (path in fileStore) return fileStore[path];
+    // The guide that travels with the mod: the Ayuda panel reads it from the
+    // mod's own folder in Herdr's app home.
+    if (path === "/home/u/.config/herdr-app/mods/herdr-help/guia.txt") {
+      return guideMissing ? null : GUIDE;
+    }
     if (path === "/repo/TODO.md") {
       return "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n";
     }
@@ -1116,6 +1139,229 @@ try {
     shellAfter.includes("MiniMax-M3.1-Flash"),
     shellAfter.join(" | ").slice(0, 200),
   );
+
+  // --- the help mod -------------------------------------------------------
+  //
+  // The Ayuda tab: a short guide that travels inside the mod, so the tab is
+  // never empty — with or without a checkout of the repository (ADR-0046).
+  // The suite holds the mod, and it holds the guide: the names the guide
+  // uses are checked against the repository's own inventory, so the panel
+  // cannot keep showing a name the repository no longer has (ADR-0047).
+  console.log("the help mod");
+
+  // The guide is read again from time to time: the mod asks for it on a
+  // timer of its own, so an edit to it is picked up without a restart.
+  const TIMERS = [];
+  const helpCx = {
+    ...cx,
+    timer: {
+      every: (ms) => {
+        TIMERS.push(ms);
+        return {};
+      },
+      after: (ms, handler) => setTimeout(() => handler(helpCx), ms ?? 0),
+    },
+  };
+
+  const helpModule = await loadModule("herdr-help");
+  const helpBefore = TEXT.length;
+  const help = new helpModule.default({});
+  help.init(undefined, helpCx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  let helpError = null;
+  try {
+    help.render(helpCx);
+  } catch (err) {
+    helpError = err;
+  }
+  const helpShown = TEXT.slice(helpBefore);
+
+  check("renders without throwing", !helpError, helpError ? String(helpError.message) : "");
+  check(
+    "reads the guide from the mod's own folder in the app home",
+    calls.read.includes("/home/u/.config/herdr-app/mods/herdr-help/guia.txt"),
+    JSON.stringify(calls.read.slice(-5)),
+  );
+  check("is titled Ayuda", helpShown.includes("Ayuda"), helpShown.join(" | ").slice(0, 200));
+  check(
+    "shows the section on the plugins",
+    helpShown.includes("Los tres plugins"),
+    helpShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "shows the section on the orientation commands",
+    helpShown.includes("Los comandos de orientación"),
+    helpShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "shows the section on the Hard Rules",
+    helpShown.includes("Las Hard Rules"),
+    helpShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "shows the section on the Learning Loop",
+    helpShown.includes("El Learning Loop"),
+    helpShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "shows the closing line that says where the long version lives",
+    helpShown.some((s) => s.includes("README.md")),
+    helpShown.join(" | ").slice(0, 200),
+  );
+  check("reads the guide again on a timer", TIMERS.includes(10000), JSON.stringify(TIMERS));
+
+  // With no guide to read, the panel says where the guide is read from
+  // instead of showing an empty box.
+  guideMissing = true;
+  const missingBefore = TEXT.length;
+  const missing = new helpModule.default({});
+  missing.init(undefined, helpCx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  missing.render(helpCx);
+  const missingShown = TEXT.slice(missingBefore);
+  check(
+    "with no guide, the panel says where the guide is read from",
+    missingShown.some((s) => s.includes("mods/herdr-help/guia.txt")),
+    missingShown.join(" | ").slice(0, 200),
+  );
+  guideMissing = false;
+
+  // The guide against the repository's own inventory.
+  console.log("the guide against the inventory");
+
+  const guide = helpModule.parseGuide(GUIDE);
+  check("the guide travels with the mod", GUIDE.length > 0, "mods/herdr-help/guia.txt is empty or missing");
+  check("the guide is read into sections", guide.sections.length > 0, `${guide.sections.length} sections`);
+
+  // The plugins the repository has, and the commands each of them owns.
+  const pluginDirs = readdirSync(join(REPO, "plugins"), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+  const pluginNames = pluginDirs.map((dir) =>
+    JSON.parse(readFileSync(join(REPO, "plugins", dir, ".claude-plugin", "plugin.json"), "utf8")).name,
+  );
+  const commands = new Map();
+  for (const dir of pluginDirs) {
+    const commandDir = join(REPO, "plugins", dir, "commands");
+    if (!existsSync(commandDir)) continue;
+    for (const file of readdirSync(commandDir)) {
+      if (!file.endsWith(".md")) continue;
+      // A name can be owned by more than one plugin: /status is.
+      if (!commands.has(file.slice(0, -3))) commands.set(file.slice(0, -3), new Set());
+      commands.get(file.slice(0, -3)).add(dir);
+    }
+  }
+
+  // The plugin names the guide uses.
+  const guidePlugins = [...new Set((GUIDE.match(/pungitore-[a-z]+/gi) ?? []).map((s) => s.toLowerCase()))];
+
+  check(
+    "the guide names every plugin the repository has",
+    pluginNames.every((name) => guidePlugins.includes(name.toLowerCase())),
+    `${guidePlugins.join(", ")} and ${pluginNames.join(", ")}`,
+  );
+  check(
+    "the guide names no plugin the repository does not have",
+    guidePlugins.every((name) => pluginNames.some((p) => p.toLowerCase() === name)),
+    `${guidePlugins.join(", ")} and ${pluginNames.join(", ")}`,
+  );
+
+  // The numbers the guide claims: the plugins there are, the rules there are.
+  const NUMBERS = {
+    uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5,
+    seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  };
+  // The number word that goes with a noun: the first one that is a number.
+  const numberWord = (text, noun) => {
+    const re = new RegExp(`(\\w+)\\s+${noun}`, "gi");
+    let match;
+    while ((match = re.exec(text ?? ""))) {
+      const value = NUMBERS[match[1].toLowerCase()];
+      if (value !== undefined) return value;
+    }
+    return null;
+  };
+
+  const pluginsTitle = guide.sections[0]?.title ?? "";
+  const pluginsClaimed = numberWord(pluginsTitle, "plugins");
+  check(
+    "the guide says how many plugins there are",
+    pluginsClaimed !== null,
+    `the section says: ${pluginsTitle}`,
+  );
+  check(
+    "and the number it says is the number there are",
+    pluginsClaimed === pluginNames.length,
+    `${pluginsClaimed} and ${pluginNames.length}`,
+  );
+
+  const coreManifest = JSON.parse(
+    readFileSync(join(REPO, "plugins", "pungitore-core", ".claude-plugin", "plugin.json"), "utf8"),
+  );
+  const rulesHeld = Object.keys(coreManifest.userConfig ?? {}).length;
+  const rulesClaimed = numberWord(GUIDE, "reglas");
+  check(
+    "the guide says how many Hard Rules there are",
+    rulesClaimed !== null,
+    `the guide says: ${GUIDE.match(/.{0,24}reglas.{0,24}/i)?.[0] ?? ""}`,
+  );
+  check(
+    "and the number it says is the number the core holds",
+    rulesClaimed === rulesHeld,
+    `${rulesClaimed} and ${rulesHeld}`,
+  );
+
+  // The commands the guide names: a slash and a name, not the paths it points
+  // at.
+  const COMMANDS = /(?<![\w./-])\/[a-z][a-z0-9-]*/gi;
+  const guideCommands = [...new Set((GUIDE.match(COMMANDS) ?? []).map((s) => s.slice(1).toLowerCase()))];
+  check(
+    "every command the guide names exists in the repository",
+    guideCommands.every((c) => commands.has(c)),
+    `${guideCommands.join(", ")} and ${[...commands.keys()].join(", ")}`,
+  );
+
+  // The orientation commands live where the guide says they live.
+  const orientation = guide.sections.find((s) => /orientaci/i.test(s.title));
+  check(
+    "the guide has a section on the orientation commands",
+    !!orientation,
+    guide.sections.map((s) => s.title).join(", "),
+  );
+  const orientationCommands = [
+    ...new Set(((orientation?.paragraphs ?? []).join(" ").match(COMMANDS) ?? []).map((s) => s.slice(1).toLowerCase())),
+  ];
+  check(
+    "the orientation commands the guide names live in the plugin it names",
+    orientationCommands.length > 0 &&
+      orientationCommands.every((c) => commands.get(c)?.has("pungitore-core")),
+    orientationCommands
+      .map((c) => `${c} (${[...(commands.get(c) ?? [])].join(", ") || "nowhere"})`)
+      .join(", "),
+  );
+
+  // The documents the guide points at have to be there.
+  const documents = [...new Set(GUIDE.match(/[\w.-]+\/[\w.-]+\.md|[\w-]+\.md/g) ?? [])];
+  check(
+    "every document the guide points at exists",
+    documents.every((d) => existsSync(join(REPO, d))),
+    documents.join(", "),
+  );
+  check("the folder the guide points the ADRs at exists", existsSync(join(REPO, "docs", "adr")), "docs/adr");
+
+  // The guide is installed with the mod: the setup copies the mod's folder
+  // whole, not a list of files.
+  const installer = readFileSync(
+    join(REPO, "plugins", "pungitore-herdr", "scripts", "install-setup.sh"),
+    "utf8",
+  );
+  check(
+    "the setup installs the mod's folder whole, so the guide is installed with it",
+    /copy_mod "\$MODS_DIR\/\$name" "\$target"/.test(installer),
+    "plugins/pungitore-herdr/scripts/install-setup.sh",
+  );
+
   // --- the repository picker ----------------------------------------------
   //
   // The dialog that lists the person's own GitHub repositories and makes a
