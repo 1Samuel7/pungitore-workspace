@@ -441,7 +441,13 @@ const mockHerdr = {
       return menuMissing ? null : MENU;
     }
     if (path === "/repo/TODO.md") {
-      return "# To-do\n\n- [ ] First to-do\n- [ ] Second to-do\n";
+      return (
+        "# To-do\n\n" +
+        "- [ ] First to-do\n" +
+        "  → Second to-do\n" +
+        "- [ ] Second to-do\n" +
+        "- [ ] Lone star\n"
+      );
     }
     if (path === "/other/TODO.md") {
       return "# To-do\n\n- [ ] Third to-do\n";
@@ -746,6 +752,11 @@ const virtualFs = vdir({
         plugins: vdir({
           cache: vdir({
             "pungitore-workspace": vdir({
+              "pungitore-core": vdir({
+                "0.6.0": vdir({
+                  scripts: vdir({ "todo.sh": file("#!/usr/bin/env bash\n# the to-do tool") }),
+                }),
+              }),
               "pungitore-learning": vdir({
                 "0.5.1": vdir({
                   scripts: vdir({ "staging.js": file("// the Learning Loop's own script") }),
@@ -903,6 +914,7 @@ try {
   // --- the panel ----------------------------------------------------------
 
   const Pungitore = await load("pungitore-panel");
+  const hoversBefore = HOVERS.length;
   const view = new Pungitore({});
   const notified = [];
   view.init(undefined, { ...cx, notify: () => notified.push(true) });
@@ -931,6 +943,7 @@ try {
   );
   check("shows the first to-do", TEXT.some((s) => s.includes("First to-do")), TEXT.join(" | ").slice(0, 200));
   check("shows the second to-do", TEXT.some((s) => s.includes("Second to-do")));
+  check("shows an unlinked star too", TEXT.some((s) => s.includes("Lone star")));
   check("names the repository", TEXT.some((s) => s === "repo"), TEXT.join(" | ").slice(0, 200));
   check("shows the agent status", TEXT.some((s) => s.includes("working")));
   check("shows the branch", TEXT.some((s) => s.includes("main")));
@@ -938,6 +951,15 @@ try {
   check("does not show the space's stale folder", !TEXT.some((s) => s === "stale"));
   check("is titled To-dos", TEXT.some((s) => s === "To-dos"), TEXT.join(" | ").slice(0, 200));
   check("shows the repository's list", TEXT.some((s) => s === "This repository"), TEXT.join(" | ").slice(0, 200));
+  check("shows a star mark for every to-do", TEXT.filter((s) => s === "✦").length === 3, TEXT.join(" | ").slice(0, 200));
+  check(
+    "reads the links between the to-dos",
+    view.todos.links.some((l) => l.from === "First to-do" && l.to === "Second to-do"),
+    JSON.stringify(view.todos.links),
+  );
+  const starHovers = HOVERS.slice(hoversBefore).filter((h) => String(h.id ?? "").startsWith("star-tip-"));
+  check("every star carries a hover card", starHovers.length === 3, JSON.stringify(starHovers));
+  check("the hover card opens at once", starHovers.every((h) => h.ms === 0), JSON.stringify(starHovers));
   check("shows the quick to-dos", TEXT.some((s) => s === "Quick to-dos"), TEXT.join(" | ").slice(0, 200));
   check("shows the quick to-do of the space", TEXT.some((s) => s.includes("Quick thing")), TEXT.join(" | ").slice(0, 200));
   check(
@@ -951,11 +973,23 @@ try {
     JSON.stringify(COLORS.slice(0, 8)),
   );
 
-  // Clicking a to-do asks first: it opens the dialog, it does not start a session.
-  if (CLICKS.length) {
-    CLICKS[0]({}, cx);
-    const overlay = calls.overlays[0];
-    check("clicking a to-do opens the confirmation", !!overlay && overlay.mod === "pungitore-confirm", JSON.stringify(calls.overlays));
+  // Clicking a star opens its menu — not the dialog, and nothing starts.
+  const overlayBefore = calls.overlays.length;
+  const star0 = handlerForLast("star-0");
+  check("the star map installs a click per star", !!star0);
+  if (star0) {
+    star0({}, cx);
+    view.render(cx);
+    check("clicking a star opens its menu", !!handlerForLast("star-menu") || TEXT.some((s) => s === "Send to chat"), TEXT.join(" | ").slice(-200));
+    check("clicking a star opens no dialog yet", calls.overlays.length === overlayBefore, JSON.stringify(calls.overlays));
+    check(
+      "the menu offers edit, reorder and drop",
+      !!handlerForLast("star-edit") && !!handlerForLast("star-top") && !!handlerForLast("star-bottom") && !!handlerForLast("star-drop"),
+      JSON.stringify(CLICKS.length),
+    );
+    handlerForLast("star-send")({}, cx);
+    const overlay = calls.overlays[calls.overlays.length - 1];
+    check("Send opens the confirmation", !!overlay && overlay.mod === "pungitore-confirm", JSON.stringify(calls.overlays));
     check(
       "the dialog carries the to-do",
       !!overlay && overlay.props && overlay.props.text === "First to-do",
@@ -966,18 +1000,97 @@ try {
       !!overlay && overlay.props && overlay.props.space === "s1" && overlay.props.folder === "/repo",
       JSON.stringify(overlay && overlay.props),
     );
-    check("clicking a to-do starts nothing by itself", calls.run.length === 0, JSON.stringify(calls.run));
+    check("clicking a star starts nothing by itself", calls.run.length === 0, JSON.stringify(calls.run));
   } else {
     check("the view installed a click handler", false);
   }
 
+  // The menu writes through the to-do tool: edit, top, bottom, drop.
+  const todoCalls = () =>
+    calls.exec.filter((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
+  const pickStar = (index) => {
+    view.render(cx);
+    const h = handlerForLast(`star-${index}`);
+    if (h) h({}, cx);
+    view.render(cx);
+  };
+
+  console.log("the star's menu");
+  let menuExec = calls.exec.length;
+  pickStar(0);
+  handlerForLast("star-edit")?.({}, cx);
+  view.render(cx);
+  check("Edit opens the field", view.editing === true && !!handlerForLast("star-save"), "");
+  view.editDraft.set_value("Edited first to-do");
+  handlerForLast("star-save")?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  let menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
+  check(
+    "Save edits the to-do through the tool",
+    !!menuCall && menuCall.args.includes("--project") && menuCall.args.includes("/repo") && menuCall.args.includes("edit") && menuCall.args.includes("First to-do") && menuCall.args.includes("Edited first to-do"),
+    JSON.stringify(menuCall && menuCall.args),
+  );
+
+  menuExec = calls.exec.length;
+  pickStar(1);
+  handlerForLast("star-top")?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
+  check(
+    "Top moves the to-do to the front through the tool",
+    !!menuCall && menuCall.args.includes("top") && menuCall.args.includes("Second to-do"),
+    JSON.stringify(menuCall && menuCall.args),
+  );
+
+  menuExec = calls.exec.length;
+  pickStar(1);
+  handlerForLast("star-bottom")?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
+  check(
+    "Bottom moves the to-do to the end through the tool",
+    !!menuCall && menuCall.args.includes("bottom") && menuCall.args.includes("Second to-do"),
+    JSON.stringify(menuCall && menuCall.args),
+  );
+
+  menuExec = calls.exec.length;
+  pickStar(2);
+  handlerForLast("star-drop")?.({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
+  check(
+    "Drop removes the to-do through the tool",
+    !!menuCall && menuCall.args.includes("remove") && menuCall.args.includes("Lone star"),
+    JSON.stringify(menuCall && menuCall.args),
+  );
+
+  // A space on another machine keeps its actions in the chat.
+  const clicksBeforeRemote = CLICKS.length;
+  spaces[0].machine = "desktop";
+  pickStar(0);
+  const remoteIds = CLICK_IDS.slice(clicksBeforeRemote);
+  const remoteShown = TEXT.slice(TEXT.length - 30);
+  check(
+    "a space on another machine offers no write here",
+    !remoteIds.includes("star-edit") && !remoteIds.includes("star-top") && !remoteIds.includes("star-drop"),
+    JSON.stringify(remoteIds),
+  );
+  check(
+    "it says where the space lives",
+    TEXT.some((s) => String(s).includes("lives on desktop")),
+    remoteShown.join(" | "),
+  );
+  spaces[0].machine = null;
+  handlerForLast("star-close")?.({}, cx);
+  view.render(cx);
+
   // The quick to-dos: the box ticks the to-do, the text opens the dialog, and
-  // the cross drops it. The handlers were installed in that order.
+  // the cross drops it.
   console.log("quick to-dos");
-  const toggle = CLICKS[2];
-  const open = CLICKS[3];
-  const drop = CLICKS[4];
-  check("the quick to-do installed its three handlers", !!toggle && !!open && !!drop, `${CLICKS.length} handlers`);
+  const toggle = handlerForLast("quick-box-q1");
+  const open = handlerForLast("quick-open-q1");
+  const drop = handlerForLast("quick-drop-q1");
+  check("the quick to-do installed its three handlers", !!toggle && !!open && !!drop, JSON.stringify(CLICK_IDS.slice(-8)));
 
   open({}, cx);
   const quick = calls.overlays[calls.overlays.length - 1];

@@ -36,7 +36,7 @@ commit_on() {
 A="$ROOT/projA"
 mkdir -p "$A"
 commit_on "$A" "2026-01-01T10:00:00" "the first commit"
-printf -- '- [ ] alpha\n- [ ] beta\n' > "$A/TODO.md"
+printf -- '- [ ] alpha\n  → beta\n  → ghost\n- [ ] beta\n' > "$A/TODO.md"
 touch -d "2026-03-01 10:00:00" "$A/TODO.md"
 
 # --- projB: a repository with no to-do file -----------------------------------
@@ -121,6 +121,19 @@ if [ "$(field projA TODO)" = "alpha" ]; then
   ok "the open items are printed in the order the file keeps them"
 else
   bad "the open items are printed in the order the file keeps them" "got: $(field projA TODO)"
+fi
+
+if [ "$(field projA LINK)" = "alpha => beta" ]; then
+  ok "the links between open items are printed"
+else
+  bad "the links between open items are printed" "got: $(field projA LINK)"
+fi
+
+link_count="$(printf '%s' "$OUT" | awk '$0 == "PROJECT: projA" { inside = 1; next } inside && /^---$/ { inside = 0 } inside && index($0, "LINK: ") == 1 { n++ } END { print n + 0 }')"
+if [ "$link_count" = "1" ]; then
+  ok "a link to an item that is not there is left out, and an edge is printed once"
+else
+  bad "a link to an item that is not there is left out, and an edge is printed once" "got $link_count links"
 fi
 
 if printf '%s' "$OUT" | grep -q '^PROJECTS: total=3 tracked=2 untracked=1$'; then
