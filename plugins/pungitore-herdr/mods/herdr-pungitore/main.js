@@ -136,7 +136,11 @@ export default class Pungitore extends View {
     return HoverCard.new(`pungitore-tip-${item.id}`)
       .w_full()
       .open_delay(0)
-      .close_delay(0)
+      .close_delay(150)
+      // To the left of the button: the panel lives on the right of the
+      // window, and a card above or below would cover the next button before
+      // the pointer can reach it.
+      .anchor("right_center")
       .trigger(button)
       .content(
         div()

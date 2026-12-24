@@ -60,7 +60,7 @@ const STYLE_METHODS = [
   "on_mouse_move", "on_hover", "on_size_change", "on_scroll_wheel", "opacity", "spin",
   "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
   "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
-  "content", "trigger", "open_delay", "close_delay",
+  "content", "trigger", "open_delay", "close_delay", "anchor",
 ];
 
 const TEXT = []; // every string the view would show
@@ -140,6 +140,13 @@ function element(label, initialId = null) {
       if (prop === "open_delay") {
         return (ms) => {
           HOVERS.push({ id: currentId, ms });
+          return proxy;
+        };
+      }
+      if (prop === "anchor") {
+        return (value) => {
+          const card = [...HOVERS].reverse().find((h) => h.id === currentId);
+          if (card) card.anchor = String(value);
           return proxy;
         };
       }
@@ -1264,6 +1271,11 @@ try {
   check(
     "every hover card opens with no delay",
     pungitoreHovers.every((h) => h.ms === 0),
+    JSON.stringify(pungitoreHovers.slice(0, 3)),
+  );
+  check(
+    "every hover card shows to the left of its button",
+    pungitoreHovers.every((h) => h.anchor === "right_center"),
     JSON.stringify(pungitoreHovers.slice(0, 3)),
   );
   check(

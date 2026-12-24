@@ -39,9 +39,12 @@ a click writes the command into the terminal in front — **without sending it**
   - A group or an item with `"visible": false` is one that is not shown: the
     rules and the Learning Loop are in the file, ready to come back, but they
     are not on the panel for now.
-- **The description shows at once.** It is a `HoverCard` with `open_delay(0)` and
-  `close_delay(0)`, not the shell's `tooltip`, because the shell's tooltip waits
-  half a second before it shows and a menu is for moving through quickly.
+- **The description shows at once, to the left.** It is a `HoverCard` with
+  `open_delay(0)`, `close_delay(150)` and `anchor("right_center")`, not the
+  shell's `tooltip`, because the shell's tooltip waits half a second before it
+  shows and a menu is for moving through quickly. The card is pinned to the
+  left of its button: the panel lives on the right of the window, and a card
+  above or below would cover the next button before the pointer reaches it.
 - **The click.** It writes the command into the terminal in front and does not
   send it (ADR-0048). Herdr has no command that types into a terminal without
   pressing Enter, so the text goes through the clipboard and a paste: the
