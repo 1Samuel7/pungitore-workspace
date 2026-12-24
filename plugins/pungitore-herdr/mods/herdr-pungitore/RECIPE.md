@@ -39,6 +39,9 @@ a click writes the command into the terminal in front — **without sending it**
   - A group or an item with `"visible": false` is one that is not shown: the
     rules and the Learning Loop are in the file, ready to come back, but they
     are not on the panel for now.
+- **The description shows at once.** It is a `HoverCard` with `open_delay(0)` and
+  `close_delay(0)`, not the shell's `tooltip`, because the shell's tooltip waits
+  half a second before it shows and a menu is for moving through quickly.
 - **The click.** It writes the command into the terminal in front and does not
   send it (ADR-0048). Herdr has no command that types into a terminal without
   pressing Enter, so the text goes through the clipboard and a paste: the
@@ -90,6 +93,8 @@ a click writes the command into the terminal in front — **without sending it**
   "mods/herdr-pungitore/pungitore.svg")`.
 - **`herdr` functions it calls.** `theme()`, `appHome()`, `checking()`,
   `readTextFile()`, `focused()`, `run()`, `notify()`, and `cx.write_to_clipboard()`.
+- **`gpui-base` pieces it calls.** `h_flex`, `v_flex`, and `HoverCard` (the
+  instant description of each item).
 - **Its own pseudo-commands** — none: the tab only shows the menu.
 - **Its art.** `mods/herdr-pungitore/pungitore.svg`: the ⌘ glyph in the lucide
   style the other glyphs use, tinted with the text colour.
@@ -117,7 +122,7 @@ a click writes the command into the terminal in front — **without sending it**
 - The tab strip carries a "Pungitore" button next to Files, Changes, To-dos and
   Modelos, and clicking it shows the menu: a word at the top, the hint, the
   groups with their items.
-- Every item says what it does when the pointer rests on it, and clicking it
+- Every item says what it does when the pointer rests on it — with no delay — and clicking it
   writes the command into the terminal in front without sending it.
 - The menu is read from the mod's own folder in Herdr's app home, in Spanish,
   with no checkout of the repository on the machine.
