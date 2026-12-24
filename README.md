@@ -67,7 +67,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── herdr.js              # the JSON-RPC client for `hc connect`
 │   │   │   ├── repos.js              # the repositories, and the space one of them becomes
 │   │   ├── commands/                 # status.md, start.md, install-setup.md
-│   │   ├── mods/                     # the twelve Herdr mods (deployed to ~/.config/herdr-app/mods/)
+│   │   ├── mods/                     # the thirteen Herdr mods (deployed to ~/.config/herdr-app/mods/)
 │   │   │   ├── herdr-dock/           # the sidebar dock: theme, plan usage, notes
 │   │   │   ├── herdr-look/           # the look of a project: its icon and colour
 │   │   │   ├── herdr-panel/          # the theme and plan-usage popup
@@ -77,6 +77,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── herdr-menu/           # a copy of Herdr's menu mod
 │   │   │   ├── herdr-agents/         # a copy of Herdr's agents mod
 │   │   │   ├── herdr-models/        # the Modelos panel: the model profiles
+│   │   │   ├── herdr-help/          # the Ayuda panel: the guide that travels with it
 │   │   │   ├── herdr-repos/         # the Repository Picker: the person's repositories, and place.sh
 │   │   │   ├── pungitore-panel/      # the panel on the right
 │   │   │   └── pungitore-confirm/    # the dialog a to-do opens before it is sent
@@ -356,7 +357,7 @@ in the key the mods already read, so none of them changed what they read (ADR-00
 
 **The rest of the setup** — the layout, the themes, the key bindings and the settings
 — ships in the same plugin, under `workspace/`, and the same installer writes it.
-`docs/herdr-setup.md` describes the whole of it: what each of the twelve mods does, what
+`docs/herdr-setup.md` describes the whole of it: what each of the thirteen mods does, what
 the layout is for, and what the setup needs besides Herdr.
 
 Two things about the mod are worth writing down, because both cost an hour:
