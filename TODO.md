@@ -25,5 +25,5 @@
 - [x] Choosing a colour writes the Look File, and the button commits that file alone (#20)
 - [x] A repository opened by the Repository Picker wears its project colour (#21)
 - [x] A space on another machine says where its colour can be changed (#22)
-- [ ] The panel carries an Ayuda tab that explains the setup from inside the window: the three plugins, the orientation commands, the Hard Rules and the Learning Loop, in a short Spanish guide that travels with the mod (#27)
+- [x] The panel carries an Ayuda tab that explains the setup from inside the window: the three plugins, the orientation commands, the Hard Rules and the Learning Loop, in a short Spanish guide that travels with the mod (#27)
 - [x] The guide that travels with the mod does not go stale behind the panel: the suite holds the help mod and checks the names the guide uses against the repository's own inventory (#28)
