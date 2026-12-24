@@ -3,10 +3,12 @@
 // The fifth tab of the right-hand column, next to Modelos: the commands of
 // this setup and the skills of Matt Pocock's plugin, each one a button.
 //
-// The pointer resting on a button says what the command does. A click writes
-// the command into the terminal in front — and it does not send it: the text
-// lands in the terminal's own input, so the person (or the agent) can still
-// write after it before anything goes.
+// The pointer resting on a button says what the command does — at once: the
+// description is a HoverCard with no open delay, because the shell's own
+// tooltip waits half a second and a menu is for moving through quickly. A
+// click writes the command into the terminal in front — and it does not send
+// it: the text lands in the terminal's own input, so the person (or the
+// agent) can still write after it before anything goes.
 //
 // The menu's contents are a file that travels inside this mod, in the mod's
 // own folder, so the panel is never empty, with or without a checkout of the
@@ -14,7 +16,7 @@
 // up without a restart of Herdr.
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { theme, appHome, checking, readTextFile, focused, run, notify } from "herdr";
 
 // The menu's own name, in the mod's own folder.
@@ -106,8 +108,12 @@ export default class Pungitore extends View {
 
   // One command: a chip that says what it does when the pointer rests on it,
   // and carries the exact invocation on the right.
+  //
+  // The description is a HoverCard opened with no delay: the shell's own
+  // tooltip waits half a second before it shows, and a menu is for moving
+  // through quickly.
   chip(t, item) {
-    return h_flex()
+    const button = h_flex()
       .id(`pungitore-item-${item.id}`)
       .w_full()
       .h(26)
@@ -123,10 +129,32 @@ export default class Pungitore extends View {
       .text_color(t.foreground)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .tooltip(item.tip)
       .on_click((_e, cx) => this.send(item, cx))
       .child(div().flex_1().truncate().child(item.label))
       .child(div().flex_none().text_size(10).text_color(t.muted).child(item.text));
+
+    return HoverCard.new(`pungitore-tip-${item.id}`)
+      .w_full()
+      .open_delay(0)
+      .close_delay(0)
+      // To the left of the button: the panel lives on the right of the
+      // window, and a card above or below would cover the next button before
+      // the pointer can reach it.
+      .anchor("right_center")
+      .trigger(button)
+      .content(
+        div()
+          .px(9)
+          .py(6)
+          .max_w(230)
+          .rounded(7)
+          .bg(t.popover)
+          .border_1()
+          .border_color(t.border)
+          .text_size(11)
+          .text_color(t.foreground)
+          .child(item.tip),
+      );
   }
 
   render() {

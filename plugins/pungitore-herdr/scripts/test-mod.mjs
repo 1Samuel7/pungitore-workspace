@@ -60,6 +60,7 @@ const STYLE_METHODS = [
   "on_mouse_move", "on_hover", "on_size_change", "on_scroll_wheel", "opacity", "spin",
   "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
   "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
+  "content", "trigger", "open_delay", "close_delay", "anchor",
 ];
 
 const TEXT = []; // every string the view would show
@@ -67,6 +68,7 @@ const CLICKS = []; // every click handler the view installed
 const CLICK_IDS = []; // the id of the element each handler belongs to
 const COLORS = []; // every colour the view would paint with
 const TOOLTIPS = []; // every tooltip the view hung on an element
+const HOVERS = []; // every HoverCard's open delay, by the card's id
 
 // The handler of the button with that id, from that point on. A mod that
 // draws the same button twice (in two dialogs, say) is told apart by where
@@ -85,10 +87,10 @@ function handlerForLast(id) {
 
 // An element: callable to continue the chain, and readable for its methods.
 // Anything else is the mistake this test exists to catch.
-function element(label) {
+function element(label, initialId = null) {
   // The id the element was given, if any: it says which button a handler
   // belongs to.
-  let currentId = null;
+  let currentId = initialId;
   const target = function () {
     return proxy;
   };
@@ -132,6 +134,26 @@ function element(label) {
       if (prop === "tooltip") {
         return (text) => {
           TOOLTIPS.push({ id: currentId, text: String(text) });
+          return proxy;
+        };
+      }
+      if (prop === "open_delay") {
+        return (ms) => {
+          HOVERS.push({ id: currentId, ms });
+          return proxy;
+        };
+      }
+      if (prop === "close_delay") {
+        return (ms) => {
+          const card = [...HOVERS].reverse().find((h) => h.id === currentId);
+          if (card) card.close = ms;
+          return proxy;
+        };
+      }
+      if (prop === "anchor") {
+        return (value) => {
+          const card = [...HOVERS].reverse().find((h) => h.id === currentId);
+          if (card) card.anchor = String(value);
           return proxy;
         };
       }
@@ -645,6 +667,7 @@ const mockBase = {
   v_flex: () => element("v_flex"),
   ScrollHandle: { new: () => ({ scroll_to_item: () => {} }) },
   Input: { new: () => element("Input") },
+  HoverCard: { new: (id) => element("HoverCard", String(id)) },
   InputState: {
     // A state that remembers what it is given: a mod that filters by what
     // the person typed is only testable if setting a value does something.
@@ -1182,7 +1205,7 @@ try {
 
   const pungitoreModule = await loadModule("herdr-pungitore");
   const pungitoreBefore = TEXT.length;
-  const tooltipBefore = TOOLTIPS.length;
+  const hoverBefore = HOVERS.length;
   const pungitore = new pungitoreModule.default({});
   pungitore.init(undefined, menuCx);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1194,7 +1217,7 @@ try {
     pungitoreError = err;
   }
   const pungitoreShown = TEXT.slice(pungitoreBefore);
-  const pungitoreTooltips = TOOLTIPS.slice(tooltipBefore);
+  const pungitoreHovers = HOVERS.slice(hoverBefore);
 
   check("renders without throwing", !pungitoreError, pungitoreError ? String(pungitoreError.message) : "");
   check(
@@ -1245,16 +1268,42 @@ try {
   );
   check("reads the menu again on a timer", TIMERS.includes(10000), JSON.stringify(TIMERS));
 
-  // Every button says what it does.
+  // Every button says what it does, at once: the description is a HoverCard
+  // opened with no delay, not the shell's half-second tooltip.
   check(
-    "every button carries a tooltip",
-    pungitoreTooltips.length > 0 && pungitoreTooltips.every((t) => t.text.length > 0),
-    JSON.stringify(pungitoreTooltips.slice(0, 3)),
+    "every button opens a hover card",
+    pungitoreHovers.length > 0 && pungitoreHovers.every((h) => h.id?.startsWith("pungitore-tip-")),
+    JSON.stringify(pungitoreHovers.slice(0, 3)),
   );
   check(
-    "the tooltip of a command says what it does",
-    pungitoreTooltips.some((t) => t.id === "pungitore-item-core-start" && t.text.includes("Dónde está el trabajo")),
-    JSON.stringify(pungitoreTooltips.slice(0, 3)),
+    "every hover card opens with no delay",
+    pungitoreHovers.every((h) => h.ms === 0),
+    JSON.stringify(pungitoreHovers.slice(0, 3)),
+  );
+  check(
+    "every hover card closes with no delay",
+    pungitoreHovers.every((h) => h.close === 0),
+    JSON.stringify(pungitoreHovers.slice(0, 3)),
+  );
+  check(
+    "every hover card shows to the left of its button",
+    pungitoreHovers.every((h) => h.anchor === "right_center"),
+    JSON.stringify(pungitoreHovers.slice(0, 3)),
+  );
+  check(
+    "the card of a command says what it does",
+    pungitoreShown.includes("Dónde está el trabajo y qué toca primero."),
+    pungitoreShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "the knob of a command says what it does",
+    pungitoreShown.some((s) => s.includes("Un test que falla")),
+    pungitoreShown.join(" | ").slice(0, 200),
+  );
+  check(
+    "no button falls back to the shell's delayed tooltip",
+    !TOOLTIPS.slice(hoverBefore).some((t) => String(t.id ?? "").startsWith("pungitore-")),
+    JSON.stringify(TOOLTIPS.slice(hoverBefore).slice(0, 3)),
   );
 
   // A click writes the command into the terminal in front, and does not send
