@@ -88,9 +88,11 @@ answer to "what is this thing I am running" never needs the window to be left.
   `install-setup.sh` copies it into Herdr's app home; the panel reads that
   copy and never a checkout, so an edit to the guide in the repository does
   not reach the panel until the setup is installed again.
-- **The guide names what it explains.** The plugin names and the command names
-  in it can go stale while the panel keeps showing them; the suite in the
-  Herdr Bridge plugin's scripts is what holds the guide honest.
+- **The guide names what it explains.** The plugin names, the command names,
+  the counts and the documents in it can go stale while the panel keeps
+  showing them; the suite in the Herdr Bridge plugin's scripts
+  (`scripts/test-mod.mjs`) is what holds the guide honest, checking every
+  name it uses against the repository's own inventory (ADR-0047).
 - **The panel is a child of the stack, not a tab of its own.** It is shown and
   hidden with the other four, and the choice is remembered per space.
 - **The guide is short on purpose.** A guide that grows into a document stops
@@ -107,3 +109,6 @@ answer to "what is this thing I am running" never needs the window to be left.
   with no checkout of the repository on the machine.
 - The guide points at Herdr's own help for the key bindings, carries no
   glossary, and says where the long version lives.
+- The suite checks the names the guide uses against the repository's own
+  inventory: a plugin renamed, a command moved, a count that changed or a
+  document that is gone makes the suite red (ADR-0047).
