@@ -32,7 +32,7 @@ when you build it, and how you know it works.
 | [`pungitore-panel`](../plugins/pungitore-herdr/mods/pungitore-panel) | The to-do panel: the shown space's repository to-dos, mirrored from its `TODO.md`, and the quick to-dos typed by hand | [recipe](../plugins/pungitore-herdr/mods/pungitore-panel/RECIPE.md) |
 | [`pungitore-confirm`](../plugins/pungitore-herdr/mods/pungitore-confirm) | The dialog a to-do opens: the message can be changed before it goes out, and the session it starts is sandboxed | [recipe](../plugins/pungitore-herdr/mods/pungitore-confirm/RECIPE.md) |
 | [`herdr-models`](../plugins/pungitore-herdr/mods/herdr-models) | The Modelos panel: the model profiles, what a session costs, and the two ways to use one | [recipe](../plugins/pungitore-herdr/mods/herdr-models/RECIPE.md) |
-| [`herdr-help`](../plugins/pungitore-herdr/mods/herdr-help) | The Ayuda panel: the short guide that explains this setup from inside the window | [recipe](../plugins/pungitore-herdr/mods/herdr-help/RECIPE.md) |
+| [`herdr-pungitore`](../plugins/pungitore-herdr/mods/herdr-pungitore) | The Pungitore menu: the commands of the setup and the skills of Matt Pocock, each one a button that writes itself into the terminal | [recipe](../plugins/pungitore-herdr/mods/herdr-pungitore/RECIPE.md) |
 | [`herdr-repos`](../plugins/pungitore-herdr/mods/herdr-repos) | The Repository Picker: the person's own GitHub repositories, and the space one of them becomes | [recipe](../plugins/pungitore-herdr/mods/herdr-repos/RECIPE.md) |
 
 Five of them — `herdr-agents`, `herdr-menu`, `herdr-pane`, `herdr-spaces` and

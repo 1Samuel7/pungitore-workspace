@@ -77,7 +77,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── herdr-menu/           # a copy of Herdr's menu mod
 │   │   │   ├── herdr-agents/         # a copy of Herdr's agents mod
 │   │   │   ├── herdr-models/        # the Modelos panel: the model profiles
-│   │   │   ├── herdr-help/          # the Ayuda panel: the guide that travels with it
+│   │   │   ├── herdr-pungitore/      # the Pungitore menu: the commands, and what each one does
 │   │   │   ├── herdr-repos/         # the Repository Picker: the person's repositories, and place.sh
 │   │   │   ├── pungitore-panel/      # the panel on the right
 │   │   │   └── pungitore-confirm/    # the dialog a to-do opens before it is sent
@@ -333,6 +333,15 @@ written into the repository, which a session refines into a deeper to-do in the
 canonical file (ADR-0027). How many candidate lessons are waiting to be promoted is
 not the panel's business — that is a fact about the machine, and the dock shows it
 (ADR-0028).
+
+**The Pungitore menu** (`mods/herdr-pungitore/`) is the fifth tab of the right-hand
+column: the commands of this setup and the skills of Matt Pocock's plugin, each one a
+button that says what it does when the pointer rests on it. A click writes the command
+into the terminal in front — and does not send it: the text lands in the terminal's own
+input, so what is written after it goes in the same way (ADR-0048, ADR-0049). The
+menu's contents travel inside the mod, and the suite holds the names it uses against
+the repository's own inventory, so the panel cannot keep offering a command that is no
+longer there (ADR-0050).
 
 The panel follows the space the window is showing, and takes the repository from the
 terminal in it: a space's own folder is where its *next* terminal starts, which goes
