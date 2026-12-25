@@ -1,9 +1,10 @@
 // The to-do panel.
 //
-// Two lists, both about the space in front:
+// Two things, both about the space in front:
 //
-//   * the repository's own to-dos, read from its TODO.md — the truth the agent
-//     works from (ADR-0005), mirrored here so it can be seen and started;
+//   * the repository's next to-do, read from its TODO.md — the truth the
+//     agent works from (ADR-0005) — and the button that opens the star map,
+//     where the whole file is drawn as a sky and every to-do can be acted on;
 //   * the quick to-dos the person typed by hand, which wait to be turned into
 //     a deeper to-do in a session and then written into the repository.
 //
@@ -12,17 +13,14 @@
 // message of a new session.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, HoverCard } from "gpui-base";
-import * as fs from "fs/promises";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import {
   spaces, agents, panes, focused, readTextFile, theme, openOverlay, checking, home,
-  shared, setShared, exec,
+  shared, setShared,
 } from "herdr";
 
 const OPEN = /^\s*[-*]\s+\[ \]\s+(.*\S)\s*$/;
 const DONE = /^\s*[-*]\s+\[[xX]\]/;
-// A link: an indented arrow line under the to-do it belongs to (ADR-0051).
-const LINK = /^\s+→\s+(.*\S)\s*$/;
 
 // The quick to-dos live in the store the notes dialog used, so what was
 // written there before is still here: a space's list is its list.
@@ -43,70 +41,24 @@ const STATE_COLOR = {
   error: "blocked",
 };
 
+// How much of the next to-do the panel shows. The whole of it is in the star
+// map, and on hover.
+const NEXT_CHARS = 120;
+
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function parseTodos(text) {
   const open = [];
-  const links = [];
   let done = 0;
-  let current = null;
   for (const line of text.split("\n")) {
     const match = OPEN.exec(line);
     if (match) {
       open.push(match[1]);
-      current = match[1];
       continue;
     }
-    if (DONE.test(line)) {
-      done += 1;
-      current = null;
-      continue;
-    }
-    const link = LINK.exec(line);
-    if (link) {
-      if (current) links.push({ from: current, to: link[1] });
-      continue;
-    }
-    if (line.trim() !== "") current = null;
+    if (DONE.test(line)) done += 1;
   }
-  return { open, done, links };
-}
-
-// The constellations of the to-dos: the connected groups of open items that
-// need each other, in the order the file keeps them (ADR-0052). A to-do with
-// no link is a constellation of one — a star of its own. The layout is
-// deterministic: the same file always gives the same groups and the same
-// order, and nothing moves between redraws.
-function constellations(open, links) {
-  const order = new Map(open.map((text, index) => [text, index]));
-  const adjacency = new Map(open.map((text) => [text, new Set()]));
-  for (const link of links ?? []) {
-    if (!order.has(link.from) || !order.has(link.to) || link.from === link.to) continue;
-    adjacency.get(link.from).add(link.to);
-    adjacency.get(link.to).add(link.from);
-  }
-  const seen = new Set();
-  const groups = [];
-  for (const start of open) {
-    if (seen.has(start)) continue;
-    const group = [];
-    const stack = [start];
-    seen.add(start);
-    while (stack.length) {
-      const next = stack.pop();
-      group.push(next);
-      for (const neighbor of adjacency.get(next)) {
-        if (!seen.has(neighbor)) {
-          seen.add(neighbor);
-          stack.push(neighbor);
-        }
-      }
-    }
-    group.sort((a, b) => order.get(a) - order.get(b));
-    groups.push(group);
-  }
-  groups.sort((a, b) => order.get(a[0]) - order.get(b[0]));
-  return groups;
+  return { open, done };
 }
 
 // The name of the repository: the last segment of the folder it lives in.
@@ -182,7 +134,7 @@ async function findTodos(folder, machine) {
     if (!up || up === dir) break;
     dir = up;
   }
-  return { folder, open: [], done: 0, links: [], missing: true };
+  return { folder, open: [], done: 0, missing: true };
 }
 
 // The quick to-dos of every space, as a copy: what is written back is what
@@ -200,15 +152,10 @@ function quickStore() {
 export default class Pungitore extends View {
   init(_props, cx) {
     this.target = null;
-    this.todos = { open: [], done: 0, links: [], missing: true };
+    this.todos = { open: [], done: 0, missing: true };
     this.key = null;
     this.loading = false;
     this.typing = false;
-    // The star the person picked in the map, and the edit it may be in.
-    this.selected = null;
-    this.editing = false;
-    this.editDraft = null;
-    this.notice = null;
     this.handle = cx.focus_handle();
     this.draft = InputState.new({ placeholder: "Add a to-do…" });
     this.draft.on("submit", (_e, cx) => this.addQuick(cx));
@@ -242,7 +189,7 @@ export default class Pungitore extends View {
     const key = Pungitore.keyOf(here);
     const todos = here && here.folder
       ? await findTodos(here.folder, here.space.machine)
-      : { folder: null, open: [], done: 0, links: [], missing: true };
+      : { folder: null, open: [], done: 0, missing: true };
     // The person moved on while the file was being read: what came back
     // belongs to a repository the panel is no longer showing.
     if (key !== this.key) return;
@@ -251,13 +198,6 @@ export default class Pungitore extends View {
     this.target = here ? { ...here, folder: todos.folder ?? here.folder } : null;
     this.todos = todos;
     this.loading = false;
-    // A star that was picked and is no longer in the list takes its menu with
-    // it.
-    if (this.selected !== null && !todos.open.includes(this.selected)) {
-      this.selected = null;
-      this.editing = false;
-      this.editDraft = null;
-    }
     cx.notify();
   }
 
@@ -280,265 +220,21 @@ export default class Pungitore extends View {
     });
   }
 
-  // The to-do tool that writes the repository's TODO.md: the newest installed
-  // copy of pungitore-core.
-  async todoScript() {
-    const root = `${home()}/.claude/plugins/cache/pungitore-workspace/pungitore-core`;
-    try {
-      const versions = (await fs.readdir(root)).sort().reverse();
-      for (const version of versions) {
-        const path = `${root}/${version}/scripts/todo.sh`;
-        // `fs.exists`, not `fs.access`: Herdr's fs has no `access`.
-        if (await fs.exists(path)) return path;
-      }
-    } catch {
-      // The core plugin is not installed here.
-    }
-    return null;
-  }
-
-  // Running a verb of the to-do tool in the repository in front (ADR-0052).
-  // A space on another machine cannot be written from here: its actions stay
-  // in the chat.
-  async runTodo(verb, args, cx) {
-    const target = this.target;
-    if (!target || target.space.machine) return;
-    const script = await this.todoScript();
-    if (!script) {
-      this.notice = "the to-do tool is not installed here";
-      cx.notify();
-      return;
-    }
-    let r;
-    try {
-      r = await exec("bash", [script, "--project", target.folder, verb, ...args], { timeout: 20000 });
-    } catch (e) {
-      r = { code: 1, stdout: "", stderr: String(e?.message ?? e) };
-    }
-    if (r.code !== 0) {
-      this.notice = (r.stderr || r.stdout || `todo.sh exited ${r.code}`).trim();
-      cx.notify();
-      return;
-    }
-    this.notice = null;
-    this.selected = null;
-    this.editing = false;
-    this.editDraft = null;
-    await this.refresh(cx);
-  }
-
-  select(text, cx) {
-    this.selected = text;
-    this.editing = false;
-    this.editDraft = null;
-    this.notice = null;
-    cx.notify();
-  }
-
-  closeMenu(cx) {
-    this.selected = null;
-    this.editing = false;
-    this.editDraft = null;
-    this.notice = null;
-    cx.notify();
-  }
-
-  startEdit(text, cx) {
-    this.editing = true;
-    this.notice = null;
-    this.editDraft = InputState.new({ value: text, placeholder: "Edit the to-do…" });
-    cx.notify();
-  }
-
-  async saveEdit(cx) {
-    const next = String(this.editDraft?.value() ?? "").trim();
-    const old = this.selected;
-    if (!old) return;
-    if (!next || next === old) {
-      this.editing = false;
-      this.editDraft = null;
-      cx.notify();
-      return;
-    }
-    await this.runTodo("edit", [old, next], cx);
-  }
-
-  // One button of the star's menu.
-  button(t, id, label, on_click, options = {}) {
-    return h_flex()
-      .id(id)
-      .px(8)
-      .py(4)
-      .rounded(6)
-      .border_1()
-      .border_color(options.accent ? t.accent : t.border)
-      .bg(options.solid ? t.solid : t.raised)
-      .cursor_pointer()
-      .hover((s) => s.bg(options.solid ? t.solid : t.hover))
-      .on_click(on_click)
-      .child(
-        div()
-          .text_size(11)
-          .font_medium()
-          .text_color(options.solid ? t.solid_foreground : options.blocked ? t.blocked : t.foreground)
-          .child(label),
-      );
-  }
-
-  // A star: the to-do with its mark, the whole of it on hover at once, and a
-  // click that picks it for the menu.
-  star(t, text, index) {
-    const chip = h_flex()
-      .id(`star-${index}`)
-      .w_full()
-      .min_w(0)
-      .px(8)
-      .py(4)
-      .gap(6)
-      .rounded(6)
-      .items_center()
-      .cursor_pointer()
-      .bg(this.selected === text ? t.selected : t.raised)
-      .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => this.select(text, cx))
-      .child(div().flex_none().text_size(11).text_color(index === 0 ? t.accent : t.dim).child("✦"))
-      .child(
-        div()
-          .flex_1()
-          .min_w(0)
-          .truncate()
-          .text_size(11.5)
-          .text_color(index === 0 ? t.foreground : t.muted)
-          .child(text),
-      );
-
-    return HoverCard.new(`star-tip-${index}`)
-      .w_full()
-      .open_delay(0)
-      .close_delay(0)
-      .anchor("right_center")
-      .trigger(chip)
-      .content(
-        div()
-          .px(9)
-          .py(6)
-          .max_w(240)
-          .rounded(7)
-          .bg(t.popover)
-          .border_1()
-          .border_color(t.border)
-          .text_size(11)
-          .text_color(t.foreground)
-          .child(text),
-      );
-  }
-
-  // The star map: every open to-do is a star, and the ones that need each
-  // other sit together in a constellation box. The order of the file decides
-  // the order of the boxes, and nothing moves until the file changes
-  // (ADR-0052).
-  starMap(t, target, todos) {
-    if (this.loading) return [div().px(8).py(3).text_size(11).text_color(t.dim).child("reading…")];
-    if (!todos.open.length) {
-      return [div().px(8).py(3).text_size(11).text_color(t.dim).child(todos.missing ? "no TODO.md" : "nothing to do")];
-    }
-    const groups = constellations(todos.open, todos.links);
-    let index = 0;
-    const children = [];
-    for (const [gi, members] of groups.entries()) {
-      const stars = members.map((text) => this.star(t, text, index++));
-      if (members.length > 1) {
-        children.push(
-          v_flex()
-            .id(`star-constellation-${gi}`)
-            .w_full()
-            .gap(3)
-            .p(5)
-            .rounded(8)
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popover)
-            .children(stars),
-        );
-      } else {
-        children.push(stars[0]);
-      }
-    }
-    return [v_flex().id("star-map").w_full().gap(4).px(2).children(children)];
-  }
-
-  // The menu of the star that was clicked: send it to the chat, edit it, drop
-  // it, or move it to the top or bottom of the priority (ADR-0052).
-  starMenu(t, target) {
-    const text = this.selected;
-    if (!text || !this.todos.open.includes(text)) return null;
-    const remote = Boolean(target.space.machine);
-
-    const row1 = [];
-    row1.push(this.button(t, "star-send", "Send to chat", () => this.confirm(target.space, target.folder, text), { solid: true }));
-    if (!remote) {
-      if (this.editing) {
-        row1.push(this.button(t, "star-save", "Save", (_e, cx) => this.saveEdit(cx), { accent: true }));
-        row1.push(this.button(t, "star-cancel", "Cancel", (_e, cx) => {
-          this.editing = false;
-          this.editDraft = null;
-          cx.notify();
-        }));
-      } else {
-        row1.push(this.button(t, "star-edit", "Edit", (_e, cx) => this.startEdit(text, cx)));
-      }
-    }
-    row1.push(this.button(t, "star-close", "Close", (_e, cx) => this.closeMenu(cx)));
-
-    const row2 = remote
-      ? null
-      : this.editing
-        ? null
-        : h_flex()
-            .id("star-actions")
-            .gap(5)
-            .items_center()
-            .child(this.button(t, "star-top", "Top", (_e, cx) => this.runTodo("top", [text], cx)))
-            .child(this.button(t, "star-bottom", "Bottom", (_e, cx) => this.runTodo("bottom", [text], cx)))
-            .child(this.button(t, "star-drop", "Drop", (_e, cx) => this.runTodo("remove", [text], cx), { blocked: true }));
-
-    return v_flex()
-      .id("star-menu")
-      .w_full()
-      .gap(5)
-      .p(6)
-      .mt(4)
-      .rounded(8)
-      .border_1()
-      .border_color(t.accent)
-      .bg(t.raised)
-      .child(div().text_size(11).text_color(t.muted).child(text))
-      .when(this.editing, (el) =>
-        el.child(
-          h_flex()
-            .id("star-edit-field")
-            .h(28)
-            .px(8)
-            .items_center()
-            .rounded(6)
-            .border_1()
-            .border_color(t.input)
-            .bg(t.background)
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .child(Input.new(this.editDraft).flex_1().h_full().text_size(11.5).text_color(t.foreground)),
-        ),
-      )
-      .child(h_flex().id("star-menu-main").gap(5).items_center().children(row1))
-      .when(Boolean(row2), (el) => el.child(row2))
-      .when(remote, (el) =>
-        el.child(
-          div()
-            .text_size(10.5)
-            .text_color(t.dim)
-            .child(`This space lives on ${target.space.machine}: send it to the chat to change it.`),
-        ),
-      )
-      .when(Boolean(this.notice), (el) => el.child(div().text_size(10.5).text_color(t.blocked).child(this.notice)));
+  // The star map: the whole file as a sky, over the window (ADR-0055). It
+  // reads the same TODO.md and writes it only through the to-do tool.
+  openSky(target) {
+    openOverlay({
+      mod: "pungitore-sky",
+      kind: "window",
+      width: 0.94,
+      height: 0.92,
+      props: {
+        space: target.space.id,
+        folder: target.folder,
+        machine: target.space.machine ?? null,
+        name: repoName(target.folder),
+      },
+    });
   }
 
   // The agent's status is one word — working, blocked, done, idle — and its
@@ -561,7 +257,8 @@ export default class Pungitore extends View {
       );
   }
 
-  // The repository the space works in, and the to-dos it holds.
+  // The repository the space works in: its next to-do, and the way into the
+  // star map where the rest of the file is.
   spaceBlock(t, target, todos) {
     const here = this.agentsIn(target.space.id);
     // The colour the space wears in the sidebar: the panel says which space it
@@ -591,7 +288,56 @@ export default class Pungitore extends View {
       )
       .when(target.branch, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(target.branch)));
 
-    const list = this.starMap(t, target, todos);
+    const next = todos.open[0] ?? null;
+    const line = (text) => div().px(8).py(3).text_size(11).text_color(t.dim).child(text);
+    const body = this.loading
+      ? [line("reading…")]
+      : todos.missing
+        ? [line("no TODO.md")]
+        : next === null
+          ? [line("nothing to do")]
+          : [
+              h_flex()
+                .id("pungitore-next")
+                .w_full()
+                .min_w(0)
+                .px(8)
+                .py(5)
+                .gap(7)
+                .rounded(6)
+                .items_start()
+                .cursor_pointer()
+                .bg(t.raised)
+                .hover((s) => s.bg(t.hover))
+                .on_click(() => this.confirm(target.space, target.folder, next))
+                .child(div().flex_none().text_size(11).text_color(t.accent).child("✦"))
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .text_size(11.5)
+                    .text_color(t.foreground)
+                    .child(next.length > NEXT_CHARS ? `${next.slice(0, NEXT_CHARS - 1).trimEnd()}…` : next),
+                ),
+            ];
+
+    const open = h_flex()
+      .id("pungitore-open-sky")
+      .w_full()
+      .h(32)
+      .mt(2)
+      .gap(7)
+      .justify_center()
+      .items_center()
+      .rounded(8)
+      .border_1()
+      .border_color(t.border)
+      .bg(t.raised)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => this.openSky(target))
+      .child(div().text_size(11).text_color(t.accent).child("✦"))
+      .child(div().text_size(12).font_medium().text_color(t.foreground).child("Open the star map"));
 
     return v_flex()
       .id("pungitore-space")
@@ -600,10 +346,16 @@ export default class Pungitore extends View {
       .py(6)
       .child(header)
       .children(here.map((agent) => this.statusLine(t, agent)))
-      .children(list)
-      .when(this.selected !== null && !this.loading, (el) => el.child(this.starMenu(t, target)))
-      .when(todos.done > 0, (el) =>
-        el.child(div().px(8).text_size(10.5).text_color(t.dim).child(`${todos.done} done`)),
+      .children(body)
+      .child(open)
+      .when(todos.open.length > 0 || todos.done > 0, (el) =>
+        el.child(
+          div()
+            .px(8)
+            .text_size(10.5)
+            .text_color(t.dim)
+            .child(`${todos.open.length} open${todos.done > 0 ? ` · ${todos.done} done` : ""}`),
+        ),
       );
   }
 
@@ -759,7 +511,7 @@ export default class Pungitore extends View {
     if (key !== this.key) {
       this.key = key;
       this.loading = true;
-      this.todos = { open: [], done: 0, links: [], missing: true };
+      this.todos = { open: [], done: 0, missing: true };
       cx.timer.after(0, (cx) => this.load(cx, here));
     }
     const target = this.target;

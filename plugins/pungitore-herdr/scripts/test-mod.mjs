@@ -61,6 +61,8 @@ const STYLE_METHODS = [
   "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
   "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
   "content", "trigger", "open_delay", "close_delay", "anchor",
+  "items_start", "loop", "transition", "text_center", "overflow_hidden",
+  "on_window_mouse_move", "on_pinch",
 ];
 
 const TEXT = []; // every string the view would show
@@ -69,6 +71,12 @@ const CLICK_IDS = []; // the id of the element each handler belongs to
 const COLORS = []; // every colour the view would paint with
 const TOOLTIPS = []; // every tooltip the view hung on an element
 const HOVERS = []; // every HoverCard's open delay, by the card's id
+const UPS = []; // every mouse-up handler the view installed
+const UP_IDS = []; // the id of the element each one belongs to
+const HOVERED = []; // every hover handler the view installed
+const HOVER_IDS = []; // the id of the element each one belongs to
+const IMAGES = []; // every image the view asked for
+const PAINTS = []; // every path the view painted
 
 // The handler of the button with that id, from that point on. A mod that
 // draws the same button twice (in two dialogs, say) is told apart by where
@@ -82,6 +90,12 @@ function handlerFor(id, from = 0) {
 // every render of a dialog, so the first match belongs to an older one.
 function handlerForLast(id) {
   for (let i = CLICKS.length - 1; i >= 0; i--) if (CLICK_IDS[i] === id) return CLICKS[i];
+  return null;
+}
+
+// The handler of the last mouse-up on the element with that id.
+function upForLast(id) {
+  for (let i = UPS.length - 1; i >= 0; i--) if (UP_IDS[i] === id) return UPS[i];
   return null;
 }
 
@@ -154,6 +168,20 @@ function element(label, initialId = null) {
         return (value) => {
           const card = [...HOVERS].reverse().find((h) => h.id === currentId);
           if (card) card.anchor = String(value);
+          return proxy;
+        };
+      }
+      if (prop === "on_mouse_up") {
+        return (_button, handler) => {
+          UPS.push(handler);
+          UP_IDS.push(currentId);
+          return proxy;
+        };
+      }
+      if (prop === "on_hover") {
+        return (handler) => {
+          HOVERED.push(handler);
+          HOVER_IDS.push(currentId);
           return proxy;
         };
       }
@@ -359,6 +387,9 @@ const layout = {
 // What an overlay is opened with, set by the test before a mod is initialised.
 let overlayProps = {};
 
+// Whether `herdr-app check` is what loaded the mod.
+let isChecking = false;
+
 // The shared store the mods read and write. The quick to-dos live here, under
 // the id of the space they belong to.
 const store = {
@@ -427,7 +458,7 @@ const mockHerdr = {
     return null;
   },
   theme: () => theme,
-  checking: () => false,
+  checking: () => isChecking,
   home: () => "/home/u",
   appHome: () => "/home/u/.config/herdr-app",
   readTextFile: async (path, options) => {
@@ -477,6 +508,10 @@ const mockHerdr = {
   },
   exec: async (command, args, options) => {
     calls.exec.push({ command, args, options });
+    if (command === "bash" && (args ?? []).some((a) => String(a).endsWith("todo.sh"))) {
+      // The to-do tool: it writes the file and says nothing.
+      return { code: 0, stdout: "", stderr: "" };
+    }
     if (command === "git") {
       // What git answers about a folder: the checkout it stands in, the
       // repository's own .git folder, the remote that names it, the branch and
@@ -664,6 +699,22 @@ const mockHerdr = {
   },
 };
 
+// A path builder that takes every move and builds a path.
+function pathBuilder() {
+  const builder = {
+    move_to: () => builder,
+    line_to: () => builder,
+    curve_to: () => builder,
+    cubic_bezier_to: () => builder,
+    arc_to: () => builder,
+    add_polygon: () => builder,
+    close: () => builder,
+    dash_array: () => builder,
+    build: () => ({ built: true }),
+  };
+  return builder;
+}
+
 const mockKit = {
   View: class {
     constructor(props) {
@@ -672,7 +723,26 @@ const mockKit = {
   },
   div: () => element("div"),
   svg: () => element("svg"),
-  image: () => element("image"),
+  image: (path) => {
+    IMAGES.push(String(path));
+    return element("image");
+  },
+  PathBuilder: { fill: () => pathBuilder(), stroke: () => pathBuilder() },
+  Background: {
+    solid: (color) => ({ color }),
+    stop: (color, percentage) => ({ color, percentage }),
+    linear_gradient: (angle, from, to) => ({ angle, from, to }),
+    pattern_slash: () => ({}),
+    checkerboard: () => ({}),
+  },
+};
+
+// The window a mod paints on.
+globalThis.window = {
+  paint_path: (path, background) => {
+    PAINTS.push({ path, background });
+    return element("paint_path");
+  },
 };
 
 // The context the mock hands to the handlers a state's change fires. It is
@@ -891,8 +961,10 @@ try {
   const cx = {
     timer: {
       every: () => ({}),
-      // The handler has to run, or the panel's fast path never fires.
-      after: (ms, handler) => setTimeout(() => handler(cx), ms ?? 0),
+      // The handler has to run, or the panel's fast path never fires. The
+      // wait is shortened: a mod that leaves a second and a half for its art
+      // to load is not worth a second and a half of the suite.
+      after: (ms, handler) => setTimeout(() => handler(cx), Math.min(ms ?? 0, 30)),
     },
     notify: () => {},
     focus_handle: () => ({ focus: () => {} }),
@@ -941,9 +1013,12 @@ try {
     !calls.read.includes("/stale/TODO.md"),
     JSON.stringify(calls.read),
   );
-  check("shows the first to-do", TEXT.some((s) => s.includes("First to-do")), TEXT.join(" | ").slice(0, 200));
-  check("shows the second to-do", TEXT.some((s) => s.includes("Second to-do")));
-  check("shows an unlinked star too", TEXT.some((s) => s.includes("Lone star")));
+  check("shows the next to-do", TEXT.some((s) => s.includes("First to-do")), TEXT.join(" | ").slice(0, 200));
+  check(
+    "leaves the other to-dos to the star map",
+    !TEXT.some((s) => s.includes("Second to-do")) && !TEXT.some((s) => s.includes("Lone star")),
+    TEXT.join(" | ").slice(0, 300),
+  );
   check("names the repository", TEXT.some((s) => s === "repo"), TEXT.join(" | ").slice(0, 200));
   check("shows the agent status", TEXT.some((s) => s.includes("working")));
   check("shows the branch", TEXT.some((s) => s.includes("main")));
@@ -951,15 +1026,8 @@ try {
   check("does not show the space's stale folder", !TEXT.some((s) => s === "stale"));
   check("is titled To-dos", TEXT.some((s) => s === "To-dos"), TEXT.join(" | ").slice(0, 200));
   check("shows the repository's list", TEXT.some((s) => s === "This repository"), TEXT.join(" | ").slice(0, 200));
-  check("shows a star mark for every to-do", TEXT.filter((s) => s === "✦").length === 3, TEXT.join(" | ").slice(0, 200));
-  check(
-    "reads the links between the to-dos",
-    view.todos.links.some((l) => l.from === "First to-do" && l.to === "Second to-do"),
-    JSON.stringify(view.todos.links),
-  );
-  const starHovers = HOVERS.slice(hoversBefore).filter((h) => String(h.id ?? "").startsWith("star-tip-"));
-  check("every star carries a hover card", starHovers.length === 3, JSON.stringify(starHovers));
-  check("the hover card opens at once", starHovers.every((h) => h.ms === 0), JSON.stringify(starHovers));
+  check("says how many are open", TEXT.some((s) => s === "3 open"), TEXT.join(" | ").slice(0, 300));
+  check("offers the star map", TEXT.some((s) => s === "Open the star map"), TEXT.join(" | ").slice(0, 300));
   check("shows the quick to-dos", TEXT.some((s) => s === "Quick to-dos"), TEXT.join(" | ").slice(0, 200));
   check("shows the quick to-do of the space", TEXT.some((s) => s.includes("Quick thing")), TEXT.join(" | ").slice(0, 200));
   check(
@@ -973,116 +1041,42 @@ try {
     JSON.stringify(COLORS.slice(0, 8)),
   );
 
-  // Clicking a star opens its menu — not the dialog, and nothing starts.
+  // The next to-do is a message to an agent, so a click opens the dialog
+  // where it can be read and changed, and nothing starts.
   const overlayBefore = calls.overlays.length;
-  const star0 = handlerForLast("star-0");
-  check("the star map installs a click per star", !!star0);
-  if (star0) {
-    star0({}, cx);
-    view.render(cx);
-    check("clicking a star opens its menu", !!handlerForLast("star-menu") || TEXT.some((s) => s === "Send to chat"), TEXT.join(" | ").slice(-200));
-    check("clicking a star opens no dialog yet", calls.overlays.length === overlayBefore, JSON.stringify(calls.overlays));
-    check(
-      "the menu offers edit, reorder and drop",
-      !!handlerForLast("star-edit") && !!handlerForLast("star-top") && !!handlerForLast("star-bottom") && !!handlerForLast("star-drop"),
-      JSON.stringify(CLICKS.length),
-    );
-    handlerForLast("star-send")({}, cx);
+  const next = handlerForLast("pungitore-next");
+  check("the next to-do opens the confirmation", !!next);
+  if (next) {
+    next({}, cx);
     const overlay = calls.overlays[calls.overlays.length - 1];
-    check("Send opens the confirmation", !!overlay && overlay.mod === "pungitore-confirm", JSON.stringify(calls.overlays));
     check(
-      "the dialog carries the to-do",
-      !!overlay && overlay.props && overlay.props.text === "First to-do",
-      JSON.stringify(overlay && overlay.props),
+      "clicking it opens the confirmation",
+      !!overlay && overlay.mod === "pungitore-confirm" && calls.overlays.length === overlayBefore + 1,
+      JSON.stringify(calls.overlays),
     );
     check(
-      "the dialog carries the space and the folder",
-      !!overlay && overlay.props && overlay.props.space === "s1" && overlay.props.folder === "/repo",
+      "the dialog carries the to-do, the space and the folder",
+      !!overlay && overlay.props && overlay.props.text === "First to-do" && overlay.props.space === "s1" && overlay.props.folder === "/repo",
       JSON.stringify(overlay && overlay.props),
     );
-    check("clicking a star starts nothing by itself", calls.run.length === 0, JSON.stringify(calls.run));
-  } else {
-    check("the view installed a click handler", false);
+    check("clicking it starts nothing by itself", calls.run.length === 0, JSON.stringify(calls.run));
   }
 
-  // The menu writes through the to-do tool: edit, top, bottom, drop.
-  const todoCalls = () =>
-    calls.exec.filter((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
-  const pickStar = (index) => {
-    view.render(cx);
-    const h = handlerForLast(`star-${index}`);
-    if (h) h({}, cx);
-    view.render(cx);
-  };
-
-  console.log("the star's menu");
-  let menuExec = calls.exec.length;
-  pickStar(0);
-  handlerForLast("star-edit")?.({}, cx);
-  view.render(cx);
-  check("Edit opens the field", view.editing === true && !!handlerForLast("star-save"), "");
-  view.editDraft.set_value("Edited first to-do");
-  handlerForLast("star-save")?.({}, cx);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  let menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
-  check(
-    "Save edits the to-do through the tool",
-    !!menuCall && menuCall.args.includes("--project") && menuCall.args.includes("/repo") && menuCall.args.includes("edit") && menuCall.args.includes("First to-do") && menuCall.args.includes("Edited first to-do"),
-    JSON.stringify(menuCall && menuCall.args),
-  );
-
-  menuExec = calls.exec.length;
-  pickStar(1);
-  handlerForLast("star-top")?.({}, cx);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
-  check(
-    "Top moves the to-do to the front through the tool",
-    !!menuCall && menuCall.args.includes("top") && menuCall.args.includes("Second to-do"),
-    JSON.stringify(menuCall && menuCall.args),
-  );
-
-  menuExec = calls.exec.length;
-  pickStar(1);
-  handlerForLast("star-bottom")?.({}, cx);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
-  check(
-    "Bottom moves the to-do to the end through the tool",
-    !!menuCall && menuCall.args.includes("bottom") && menuCall.args.includes("Second to-do"),
-    JSON.stringify(menuCall && menuCall.args),
-  );
-
-  menuExec = calls.exec.length;
-  pickStar(2);
-  handlerForLast("star-drop")?.({}, cx);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  menuCall = calls.exec.slice(menuExec).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
-  check(
-    "Drop removes the to-do through the tool",
-    !!menuCall && menuCall.args.includes("remove") && menuCall.args.includes("Lone star"),
-    JSON.stringify(menuCall && menuCall.args),
-  );
-
-  // A space on another machine keeps its actions in the chat.
-  const clicksBeforeRemote = CLICKS.length;
-  spaces[0].machine = "desktop";
-  pickStar(0);
-  const remoteIds = CLICK_IDS.slice(clicksBeforeRemote);
-  const remoteShown = TEXT.slice(TEXT.length - 30);
-  check(
-    "a space on another machine offers no write here",
-    !remoteIds.includes("star-edit") && !remoteIds.includes("star-top") && !remoteIds.includes("star-drop"),
-    JSON.stringify(remoteIds),
-  );
-  check(
-    "it says where the space lives",
-    TEXT.some((s) => String(s).includes("lives on desktop")),
-    remoteShown.join(" | "),
-  );
-  spaces[0].machine = null;
-  handlerForLast("star-close")?.({}, cx);
-  view.render(cx);
+  // The button opens the star map over the window, told which repository it
+  // is looking at.
+  console.log("the star map's door");
+  const door = handlerForLast("pungitore-open-sky");
+  check("the panel installs the star map's button", !!door);
+  if (door) {
+    door({}, cx);
+    const sky = calls.overlays[calls.overlays.length - 1];
+    check("the button opens the star map as a window", !!sky && sky.mod === "pungitore-sky" && sky.kind === "window", JSON.stringify(sky));
+    check(
+      "the map is told the space, the folder and the name",
+      !!sky && sky.props && sky.props.space === "s1" && sky.props.folder === "/repo" && sky.props.name === "repo" && sky.props.machine === null,
+      JSON.stringify(sky && sky.props),
+    );
+  }
 
   // The quick to-dos: the box ticks the to-do, the text opens the dialog, and
   // the cross drops it.
@@ -1142,6 +1136,184 @@ try {
     COLORS.some((c) => c.value === "#e3814f"),
     JSON.stringify(COLORS.slice(-8)),
   );
+
+  // --- the star map -------------------------------------------------------
+
+  console.log("the star map");
+  const propsBefore = overlayProps;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const settle = async (view) => {
+    // The map reads the file, lays the sky out in the background, waits a
+    // moment for its own files to go quiet, draws the sky once for its art to
+    // load, and then lights up.
+    await wait(1400);
+    view.render(cx);
+  };
+  const positions = (view) => JSON.stringify(view.sky.nodes.map((n) => [n.text, Math.round(n.x), Math.round(n.y)]));
+  const toolCall = (from) =>
+    calls.exec.slice(from).find((c) => c.command === "bash" && (c.args || []).some((a) => String(a).includes("todo.sh")));
+
+  overlayProps = { space: "s1", folder: "/repo", name: "repo" };
+  const Sky = await load("pungitore-sky");
+  const skyView = new Sky({});
+  let skyError = null;
+  try {
+    skyView.init(undefined, cx);
+    await settle(skyView);
+  } catch (err) {
+    skyError = err;
+  }
+  check("renders without throwing", !skyError, skyError ? String(skyError.stack ?? skyError.message) : "");
+  check("lights up once its art has loaded", skyView.phase === "shown", String(skyView.phase));
+  check("names the repository", TEXT.some((s) => s === "repo"), TEXT.slice(-30).join(" | "));
+  check(
+    "says what the sky holds",
+    TEXT.some((s) => s === "3 open · 1 constellation · 0 done"),
+    TEXT.slice(-40).join(" | "),
+  );
+  check(
+    "draws a star per open to-do",
+    ["star-0", "star-1", "star-2"].every((id) => !!upForLast(id)),
+    JSON.stringify(UP_IDS.slice(-6)),
+  );
+  check(
+    "paints the backdrop from one of the two copies of the art",
+    IMAGES.some((path) => /mods\/pungitore-sky\/art(-b)?\/sky\.svg$/.test(path)),
+    JSON.stringify(IMAGES.slice(0, 4)),
+  );
+  check("paints the threads between the stars", PAINTS.length >= 2, JSON.stringify(PAINTS.length));
+  check(
+    "labels the stars",
+    TEXT.some((s) => s.includes("First to-do")) && TEXT.some((s) => s.includes("Second to-do")) && TEXT.some((s) => s.includes("Lone star")),
+    TEXT.slice(-30).join(" | "),
+  );
+  check(
+    "the art is shipped in two copies that are the same",
+    (() => {
+      const names = readdirSync(join(MODS, "pungitore-sky", "art")).filter((n) => n.endsWith(".svg")).sort();
+      return names.length === 9 && names.every((n) => readFileSync(join(MODS, "pungitore-sky", "art", n), "utf8") === readFileSync(join(MODS, "pungitore-sky", "art-b", n), "utf8"));
+    })(),
+    readdirSync(join(MODS, "pungitore-sky", "art")).join(", "),
+  );
+
+  // The same file gives the same sky.
+  const twin = new Sky({});
+  twin.init(undefined, cx);
+  await settle(twin);
+  check("the same file gives the same sky", positions(skyView) === positions(twin), `${positions(skyView)} / ${positions(twin)}`);
+
+  // A check loads the view for a moment: it must ask for no art, or it would
+  // cost the real map its images.
+  const imagesBefore = IMAGES.length;
+  isChecking = true;
+  const checked = new Sky({});
+  checked.init(undefined, cx);
+  checked.render(cx);
+  isChecking = false;
+  check("a check asks for no art", IMAGES.length === imagesBefore, JSON.stringify(IMAGES.slice(imagesBefore)));
+
+  // Picking a star opens its card; nothing starts by itself.
+  const pick = (view, id) => {
+    view.render(cx);
+    // A click on the star that is already picked puts the pick down, so the
+    // star is only clicked when it is not the picked one.
+    const text = view.sky.nodes[Number(id.split("-")[1])].text;
+    const handler = view.pick === text ? null : upForLast(id);
+    if (handler) handler({}, cx);
+    view.render(cx);
+  };
+  pick(skyView, "star-0");
+  check(
+    "picking a star opens its card",
+    ["sky-send", "sky-edit", "sky-top", "sky-bottom", "sky-done", "sky-drop", "sky-link"].every((id) => !!handlerForLast(id)),
+    JSON.stringify(CLICK_IDS.slice(-10)),
+  );
+  check("the card says what the star is linked with", TEXT.some((s) => s === "LINKED WITH") && TEXT.some((s) => s === "· Second to-do"), TEXT.slice(-20).join(" | "));
+  handlerForLast("sky-send")({}, cx);
+  const sent = calls.overlays[calls.overlays.length - 1];
+  check(
+    "Send opens the confirmation with the to-do",
+    !!sent && sent.mod === "pungitore-confirm" && sent.props.text === "First to-do" && sent.props.folder === "/repo",
+    JSON.stringify(sent),
+  );
+  check("picking a star starts nothing by itself", calls.run.length === 0, JSON.stringify(calls.run));
+
+  // The card writes through the to-do tool: edit, top, bottom, done, drop.
+  let from = calls.exec.length;
+  handlerForLast("sky-edit")({}, cx);
+  skyView.render(cx);
+  check("Edit opens the field", skyView.editing === true && !!handlerForLast("sky-save"), "");
+  skyView.editDraft.set_value("Edited first to-do");
+  handlerForLast("sky-save")({}, cx);
+  await wait(40);
+  let call = toolCall(from);
+  check(
+    "Save edits the to-do through the tool",
+    !!call && call.args.includes("--project") && call.args.includes("/repo") && call.args.includes("edit") && call.args.includes("First to-do") && call.args.includes("Edited first to-do"),
+    JSON.stringify(call && call.args),
+  );
+
+  const verb = async (star, button, label, name, text) => {
+    const at = calls.exec.length;
+    pick(skyView, star);
+    handlerForLast(button)({}, cx);
+    await wait(40);
+    const made = toolCall(at);
+    check(
+      `${label} goes through the tool`,
+      !!made && made.args.includes(name) && made.args.includes(text),
+      JSON.stringify(made && made.args),
+    );
+  };
+  await verb("star-1", "sky-top", "Top", "top", "Second to-do");
+  await verb("star-1", "sky-bottom", "Bottom", "bottom", "Second to-do");
+  await verb("star-2", "sky-done", "Done", "done", "Lone star");
+  await verb("star-2", "sky-drop", "Drop", "remove", "Lone star");
+
+  // Linking: pick a star, say Link, pick another. Two stars that already are
+  // linked are unlinked instead.
+  from = calls.exec.length;
+  pick(skyView, "star-2");
+  handlerForLast("sky-link")({}, cx);
+  skyView.render(cx);
+  check("Link asks for the other star", skyView.linking === true && TEXT.some((s) => s.includes("Pick another star")), TEXT.slice(-10).join(" | "));
+  pick(skyView, "star-0");
+  await wait(40);
+  call = toolCall(from);
+  check("picking the other star links the two", !!call && call.args.includes("link") && call.args.includes("Lone star") && call.args.includes("First to-do"), JSON.stringify(call && call.args));
+
+  from = calls.exec.length;
+  pick(skyView, "star-0");
+  handlerForLast("sky-link")({}, cx);
+  skyView.render(cx);
+  pick(skyView, "star-1");
+  await wait(40);
+  call = toolCall(from);
+  check("picking a star it is linked to unlinks them", !!call && call.args.includes("unlink") && call.args.includes("First to-do") && call.args.includes("Second to-do"), JSON.stringify(call && call.args));
+
+  // A space on another machine keeps its actions in the chat.
+  overlayProps = { space: "s1", folder: "/repo", name: "repo", machine: "desktop" };
+  const remoteView = new Sky({});
+  remoteView.init(undefined, cx);
+  await settle(remoteView);
+  const clicksBeforeRemote = CLICKS.length;
+  pick(remoteView, "star-0");
+  const remoteIds = CLICK_IDS.slice(clicksBeforeRemote);
+  check(
+    "a space on another machine offers no write here",
+    !remoteIds.includes("sky-edit") && !remoteIds.includes("sky-top") && !remoteIds.includes("sky-drop") && !remoteIds.includes("sky-link") && remoteIds.includes("sky-send"),
+    JSON.stringify(remoteIds),
+  );
+  check("it says where the space lives", TEXT.some((s) => String(s).includes("lives on desktop")), TEXT.slice(-12).join(" | "));
+
+  // A folder with no to-do file says so.
+  overlayProps = { space: "s1", folder: "/nowhere", name: "nowhere" };
+  const empty = new Sky({});
+  empty.init(undefined, cx);
+  await settle(empty);
+  check("says when there is no to-do file", TEXT.some((s) => s === "no TODO.md here"), TEXT.slice(-12).join(" | "));
+
+  overlayProps = propsBefore;
 
   // --- the confirmation ---------------------------------------------------
 
