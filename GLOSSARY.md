@@ -146,8 +146,9 @@ _Avoid_: cluster, group, component
 
 **Star Map**:
 The Herdr panel face that shows the open to-dos of a repository as stars, with
-the linked ones grouped in their constellations. Clicking a star opens its menu;
-hovering it says what the to-do is.
+the linked ones grouped in their constellations. It is a 2D sky that can be
+panned, zoomed and recentred. Clicking a star opens its menu; hovering it says
+what the to-do is.
 _Avoid_: graph, dependency graph, mind map
 
 **Sandboxed Session**:

@@ -104,7 +104,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 54 decision records
+│   ├── adr/                          # 55 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
@@ -222,8 +222,9 @@ line naming the other to-do — with `link`, `unlink` and `edit` (ADR-0051).
 a project's open to-dos as `LINK: A => B` lines. The Manager keeps recency as
 the ranking and puts the to-dos linked to a project's next one under its line,
 each with its own command (ADR-0053). In Herdr, the To-do tab's repository
-section is the **Star Map**: every open to-do is a star, linked to-dos sit in a
-constellation box, hovering a star shows the whole to-do, and clicking it opens
+section is the **Star Map**: every open to-do is a star in a 2D night sky, linked
+to-dos sit in a constellation joined by luminous threads, hovering a star shows
+the whole to-do, and clicking it opens
 a menu that sends it to the chat, edits it, drops it or moves it to the top or
 bottom through the to-do tool (ADR-0052).
 
@@ -585,7 +586,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — fifty-four decision records
+- [docs/adr/](./docs/adr/) — fifty-five decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 - [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys
