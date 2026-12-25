@@ -222,10 +222,10 @@ line naming the other to-do — with `link`, `unlink` and `edit` (ADR-0051).
 a project's open to-dos as `LINK: A => B` lines. The Manager keeps recency as
 the ranking and puts the to-dos linked to a project's next one under its line,
 each with its own command (ADR-0053). In Herdr, the To-do tab's repository
-section is the **Star Map**: every open to-do is a star, linked to-dos sit in a
-constellation box, hovering a star shows the whole to-do, and clicking it opens
-a menu that sends it to the chat, edits it, drops it or moves it to the top or
-bottom through the to-do tool (ADR-0052).
+section shows the repository's next to-do and opens the **Star Map**, a window
+over the workspace where every open to-do is a star, the ones that need each
+other form a constellation, and a picked star can be sent to the chat, edited,
+reordered, marked done, dropped or linked through the to-do tool (ADR-0055).
 
 The facts come from `scripts/projects.sh` in a fixed, machine-readable shape, the
 way `workflow-state.sh` prints the facts behind the Workflow State — so the

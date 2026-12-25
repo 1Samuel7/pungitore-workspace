@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#8fe0c8" stop-opacity="0.62"/><stop offset="0.3" stop-color="#3fae9a" stop-opacity="0.2"/><stop offset="1" stop-color="#3fae9a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gem" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.42" stop-color="#c9f2e6"/><stop offset="1" stop-color="#3c8f80"/></radialGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#halo)"/>
+  <g opacity="0.92">
+    <path d="M60 40 Q61.4 58.6 80 60 Q61.4 61.4 60 80 Q58.6 61.4 40 60 Q58.6 58.6 60 40Z" fill="#d8fff4" opacity="0.45"/>
+  </g>
+  <circle cx="60" cy="60" r="5.5" fill="url(#gem)"/>
+  <circle cx="60" cy="60" r="5.5" fill="none" stroke="#fff" stroke-opacity="0.6" stroke-width="0.7"/>
+  <circle cx="58.02" cy="57.91" r="1.43" fill="#fff" opacity="0.95"/>
+</svg>
