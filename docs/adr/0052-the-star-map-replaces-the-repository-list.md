@@ -11,8 +11,9 @@ the repository's file.
 The map is laid out deterministically — every point comes from a hash of the
 to-do's text, linked groups get full rows of the sky with a hub in the middle
 when there is one, unlinked stars are scattered by deterministic rejection
-sampling, and nothing moves between redraws; the panel has no animation and no
-timers of its own.
+sampling, and nothing moves between redraws. The map is a fixed viewport with
+its own camera: drag to pan, scroll or the toolbar to zoom, and a fit button
+to recentre (ADR-0055).
 Hovering a star shows the whole to-do at once, in a `HoverCard` with no delay,
 the same way the Pungitore menu shows what a command does (ADR-0049). Clicking
 a star picks it and opens an inline menu card under the map: **Send to chat**

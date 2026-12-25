@@ -123,6 +123,23 @@ function constellations(open, links) {
 
 const MAP_W = 340;
 const LABEL_W = 96;
+const VIEW_W = 352;
+const VIEW_H = 336;
+const MIN_ZOOM = 0.62;
+const MAX_ZOOM = 2.2;
+
+// The camera that fits the whole sky inside the viewport, centred, with a
+// little margin; the map never opens zoomed in past a comfortable size.
+function fitView(sky) {
+  if (!sky) return { zoom: 1, tx: 0, ty: 0 };
+  const fit = Math.min((VIEW_W - 20) / sky.width, (VIEW_H - 20) / sky.height, 1.12);
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fit));
+  return {
+    zoom,
+    tx: (VIEW_W - sky.width * zoom) / 2,
+    ty: (VIEW_H - sky.height * zoom) / 2,
+  };
+}
 
 // A small, stable hash of a string — FNV-1a, 32 bits.
 function hashOf(value) {
@@ -143,7 +160,10 @@ function randOf(value, salt = 0) {
 
 function labelOf(text) {
   const clean = String(text).replace(/\s+/g, " ").trim();
-  return clean.length > 34 ? `${clean.slice(0, 33)}…` : clean;
+  if (clean.length <= 34) return clean;
+  // A long name keeps its beginning and its end: two to-dos that start the
+  // same way still read differently on the map.
+  return `${clean.slice(0, 18).trimEnd()}…${clean.slice(-13).trimStart()}`;
 }
 
 // The whole map, as data: the stars (with their 2D points), the edges to draw
@@ -388,6 +408,12 @@ export default class Pungitore extends View {
     this.editing = false;
     this.editDraft = null;
     this.notice = null;
+    // The sky as last laid out, and the camera looking at it.
+    this.sky = null;
+    this.skySig = "";
+    this.view = { zoom: 1, tx: 0, ty: 0 };
+    this.drag = null;
+    this.suppressClick = false;
     this.handle = cx.focus_handle();
     this.draft = InputState.new({ placeholder: "Add a to-do…" });
     this.draft.on("submit", (_e, cx) => this.addQuick(cx));
@@ -429,6 +455,16 @@ export default class Pungitore extends View {
     // sit in a directory below it.
     this.target = here ? { ...here, folder: todos.folder ?? here.folder } : null;
     this.todos = todos;
+    const sky = todos.open.length ? layoutSky(todos.open, todos.links, todos.doneItems) : null;
+    const sig = sky
+      ? `${todos.open.join("\u0001")}\u0002${(todos.links ?? []).map((l) => `${l.from}\u0003${l.to}`).join("\u0001")}\u0002${sky.height}`
+      : "";
+    if (sig !== this.skySig) {
+      this.skySig = sig;
+      this.sky = sky;
+      this.view = fitView(sky);
+      this.drag = null;
+    }
     this.loading = false;
     // A star that was picked and is no longer in the list takes its menu with
     // it.
@@ -457,6 +493,63 @@ export default class Pungitore extends View {
       height: 260,
       props: { space: space.id, folder, name: repoName(folder), text, hint },
     });
+  }
+
+  // --- the map's camera -----------------------------------------------------
+  // The sky lives in its own world (0..width, 0..height). The camera maps a
+  // world point to the viewport: screen = world * zoom + pan.
+
+  screenPoint(x, y) {
+    return { x: x * this.view.zoom + this.view.tx, y: y * this.view.zoom + this.view.ty };
+  }
+
+  // Zooming keeps the middle of the viewport fixed, the way a map centre does.
+  zoomTo(next, cx) {
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    if (zoom === this.view.zoom) return;
+    const ratio = zoom / this.view.zoom;
+    this.view = {
+      zoom,
+      tx: VIEW_W / 2 + (this.view.tx - VIEW_W / 2) * ratio,
+      ty: VIEW_H / 2 + (this.view.ty - VIEW_H / 2) * ratio,
+    };
+    cx.notify();
+  }
+
+  zoomBy(factor, cx) {
+    this.zoomTo(this.view.zoom * factor, cx);
+  }
+
+  fitMap(cx) {
+    this.view = fitView(this.sky);
+    this.drag = null;
+    cx.notify();
+  }
+
+  beginPan(event) {
+    this.drag = { x: event.position.x, y: event.position.y, tx: this.view.tx, ty: this.view.ty, travel: 0 };
+    this.suppressClick = false;
+  }
+
+  movePan(event, cx) {
+    if (!this.drag || event.pressed_button !== "left") return;
+    const dx = event.position.x - this.drag.x;
+    const dy = event.position.y - this.drag.y;
+    this.drag.travel = Math.max(this.drag.travel, Math.hypot(dx, dy));
+    this.view = { ...this.view, tx: this.drag.tx + dx, ty: this.drag.ty + dy };
+    cx.notify();
+  }
+
+  endPan() {
+    if (this.drag && this.drag.travel > 4) this.suppressClick = true;
+    this.drag = null;
+  }
+
+  wheelMap(event, cx) {
+    const dy = event.delta?.y ?? 0;
+    if (!dy) return;
+    cx.stop_propagation();
+    this.zoomBy(dy > 0 ? 0.9 : 1.1, cx);
   }
 
   // The to-do tool that writes the repository's TODO.md: the newest installed
@@ -507,6 +600,10 @@ export default class Pungitore extends View {
   }
 
   select(text, cx) {
+    if (this.suppressClick) {
+      this.suppressClick = false;
+      return;
+    }
     this.selected = text;
     this.editing = false;
     this.editDraft = null;
@@ -544,34 +641,65 @@ export default class Pungitore extends View {
 
   // One button of the star's menu.
   button(t, id, label, on_click, options = {}) {
+    const solid = options.solid || options.accent;
     return h_flex()
       .id(id)
-      .px(8)
-      .py(4)
-      .rounded(6)
+      .h(26)
+      .px(9)
+      .gap(4)
+      .items_center()
+      .justify_center()
+      .rounded(7)
       .border_1()
-      .border_color(options.accent ? t.accent : t.border)
-      .bg(options.solid ? t.solid : t.raised)
+      .border_color(solid ? t.solid : t.border)
+      .bg(solid ? t.solid : t.raised)
       .cursor_pointer()
-      .hover((s) => s.bg(options.solid ? t.solid : t.hover))
+      .opacity(0.94)
+      .transition("opacity", { duration: 140, easing: "ease-out" })
+      .hover((s) => s.opacity(1).when(!solid, (el) => el.bg(t.hover)))
       .on_click(on_click)
       .child(
         div()
-          .text_size(11)
+          .text_size(10.5)
           .font_medium()
-          .text_color(options.solid ? t.solid_foreground : options.blocked ? t.blocked : t.foreground)
+          .text_color(solid ? t.solid_foreground : options.blocked ? t.blocked : t.foreground)
           .child(label),
       );
   }
 
+  // A small square button in the map's navigation toolbar.
+  navButton(t, id, icon, tip, handler) {
+    return h_flex()
+      .id(id)
+      .w(24)
+      .h(24)
+      .items_center()
+      .justify_center()
+      .rounded(7)
+      .cursor_pointer()
+      .text_color(t.muted)
+      .opacity(0.85)
+      .transition("opacity", { duration: 140, easing: "ease-out" })
+      .hover((s) => s.bg(t.hover).text_color(t.foreground).opacity(1))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(handler)
+      .tooltip(tip)
+      .child(svg(icon).size(12));
+  }
+
   // A star in the sky: a glowing point at its own place on the canvas, its
   // name under it, and the whole of the to-do on hover at once. A click picks
-  // it for the menu.
+  // it for the menu. The next to-do is bigger, accented, has cross rays and
+  // two slow pulse rings; the selected star carries a ring.
   star(t, entry, selected, first) {
-    const { text, index, x, y } = entry;
+    const point = this.screenPoint(entry.x, entry.y);
+    const x = point.x;
+    const y = point.y;
+    const { text, index } = entry;
     const size = first ? 26 : 20;
-    const halo = first ? 62 : 44;
+    const halo = first ? 66 : 46;
     const tint = first || selected ? t.accent : t.foreground;
+    const bright = first || selected;
 
     const node = h_flex()
       .id(`star-${index}`)
@@ -582,7 +710,7 @@ export default class Pungitore extends View {
       .justify_center()
       .cursor_pointer()
       .on_click((_e, cx) => this.select(text, cx))
-      // Two soft halos around the point: the glow of the star.
+      // Three soft halos around the point: the glow of the star.
       .child(
         div()
           .absolute()
@@ -591,58 +719,90 @@ export default class Pungitore extends View {
           .size(halo)
           .rounded_full()
           .bg(tint)
-          .opacity(first ? 0.16 : selected ? 0.14 : 0.07),
+          .opacity(first ? 0.09 : selected ? 0.1 : 0.05),
       )
       .child(
         div()
           .absolute()
-          .left(-(halo * 0.45 - size) / 2)
-          .top(-(halo * 0.45 - size) / 2)
-          .size(halo * 0.45)
+          .left(-(halo * 0.55 - size) / 2)
+          .top(-(halo * 0.55 - size) / 2)
+          .size(halo * 0.55)
           .rounded_full()
           .bg(tint)
-          .opacity(first ? 0.28 : selected ? 0.22 : 0.13),
+          .opacity(first ? 0.16 : selected ? 0.15 : 0.085),
       )
       .child(
         div()
-          .text_size(first ? 19 : 13.5)
-          .text_color(first || selected ? t.accent : t.foreground)
-          .child("✦"),
+          .absolute()
+          .left(-(halo * 0.3 - size) / 2)
+          .top(-(halo * 0.3 - size) / 2)
+          .size(halo * 0.3)
+          .rounded_full()
+          .bg(tint)
+          .opacity(first ? 0.3 : selected ? 0.26 : 0.17),
       )
-      .when(selected, (el) =>
-        el.child(
-          div()
-            .absolute()
-            .left(-6)
-            .top(-6)
-            .size(size + 12)
-            .rounded_full()
-            .border_1()
-            .border_color(t.accent),
-        ),
-      )
-      .when(first || selected, (el) =>
+      // The slow breathing rings of the next to-do (native, about 30fps).
+      .when(first, (el) =>
         el
           .child(
             div()
               .absolute()
-              .left(-halo * 0.38)
+              .left(-(44 - size) / 2)
+              .top(-(44 - size) / 2)
+              .size(44)
+              .rounded_full()
+              .border_1()
+              .border_color(t.accent)
+              .loop("opacity", { from: 0.42, to: 0.04, period: 2800, easing: "ease-in-out" }),
+          )
+          .child(
+            div()
+              .absolute()
+              .left(-(64 - size) / 2)
+              .top(-(64 - size) / 2)
+              .size(64)
+              .rounded_full()
+              .border_1()
+              .border_color(t.accent)
+              .loop("opacity", { from: 0.22, to: 0.02, period: 3800, easing: "ease-in-out" }),
+          ),
+      )
+      .when(bright, (el) =>
+        el
+          .child(
+            div()
+              .absolute()
+              .left(-halo * 0.34)
               .top(size / 2)
-              .w(halo * 0.76)
+              .w(halo * 0.68)
               .h(1)
               .bg(t.accent)
-              .opacity(0.35),
+              .opacity(0.32),
           )
           .child(
             div()
               .absolute()
               .left(size / 2)
-              .top(-halo * 0.38)
+              .top(-halo * 0.34)
               .w(1)
-              .h(halo * 0.76)
+              .h(halo * 0.68)
               .bg(t.accent)
-              .opacity(0.35),
+              .opacity(0.32),
           ),
+      )
+      .child(svg("mods/pungitore-panel/star.svg").size(first ? 19 : 13).text_color(bright ? t.accent : t.foreground))
+      .when(selected, (el) =>
+        el.child(
+          div()
+            .absolute()
+            .left(-7)
+            .top(-7)
+            .size(size + 14)
+            .rounded_full()
+            .border_1()
+            .border_color(t.accent)
+            .opacity(0.9),
+        ),
       )
       .child(
         div()
@@ -653,9 +813,25 @@ export default class Pungitore extends View {
           .text_center()
           .truncate()
           .text_size(9.5)
-          .text_color(first || selected ? t.foreground : t.muted)
+          .font_medium()
+          .text_color(bright ? t.foreground : t.muted)
           .child(labelOf(text)),
       );
+
+    const tip = v_flex()
+      .px(11)
+      .py(8)
+      .max_w(250)
+      .gap(4)
+      .rounded(10)
+      .bg(t.popover)
+      .border_1()
+      .border_color(first ? t.accent : t.border)
+      .shadow_lg();
+
+    if (first) tip.child(div().text_size(9).font_semibold().text_color(t.accent).child("NEXT"));
+    if (selected) tip.child(div().text_size(9).font_semibold().text_color(t.accent).child("PICKED"));
+    tip.child(div().text_size(11).text_color(t.foreground).child(text));
 
     return div()
       .absolute()
@@ -670,112 +846,182 @@ export default class Pungitore extends View {
           .close_delay(0)
           .anchor("right_center")
           .trigger(node)
-          .content(
-            v_flex()
-              .px(10)
-              .py(7)
-              .max_w(250)
-              .gap(3)
-              .rounded(8)
-              .bg(t.popover)
-              .border_1()
-              .border_color(first ? t.accent : t.border)
-              .when(first, (el) => el.child(div().text_size(9.5).font_semibold().text_color(t.accent).child("NEXT")))
-              .child(div().text_size(11).text_color(t.foreground).child(text)),
-          ),
+          .content(tip),
       );
   }
 
-  // The star map: a 2D sky inside the panel. Every open to-do is a star at a
-  // point of its own; the links between them are drawn as luminous threads;
-  // linked groups sit in soft constellation halos; the finished to-dos and a
-  // background field are dust. The layout is computed from the file, so the
-  // same TODO.md always paints the same sky (ADR-0052).
+  // The star map: a 2D sky inside a fixed viewport. Every open to-do is a
+  // star at a point of its own world; the links between them are drawn as
+  // luminous threads; linked groups sit in soft constellation halos; the
+  // finished to-dos and a background field are dust. The layout is computed
+  // from the file, so the same TODO.md always paints the same sky (ADR-0052).
+  // The camera can pan (drag), zoom (buttons or wheel) and fit the sky.
   starMap(t, target, todos) {
     if (this.loading) return [div().px(8).py(3).text_size(11).text_color(t.dim).child("reading…")];
     if (!todos.open.length) {
       return [div().px(8).py(3).text_size(11).text_color(t.dim).child(todos.missing ? "no TODO.md" : "nothing to do")];
     }
-    const sky = layoutSky(todos.open, todos.links, todos.doneItems);
+    const sky = this.sky ?? layoutSky(todos.open, todos.links, todos.doneItems);
+    const zoom = this.view.zoom;
+    const px = (x) => x * zoom + this.view.tx;
+    const py = (y) => y * zoom + this.view.ty;
+    const inView = (x, y, margin = 12) =>
+      x >= -margin && x <= VIEW_W + margin && y >= -margin && y <= VIEW_H + margin;
     const children = [];
 
-    // The night sky: a soft gradient over the whole canvas.
+    // The night sky: a soft gradient over the whole viewport.
     children.push(
       globalThis.window
-        .paint_path(fullRect(), Background.linear_gradient(160, t.surface, t.background))
+        .paint_path(fullRect(), Background.linear_gradient(165, t.surface, t.background))
         .absolute()
         .top(0)
         .left(0)
         .size_full(),
     );
+    // Two very soft nebula clouds anchored to the viewport.
+    children.push(
+      div()
+        .absolute()
+        .left(-110)
+        .top(-90)
+        .size(320)
+        .rounded_full()
+        .bg(t.accent)
+        .opacity(0.055),
+    );
+    children.push(
+      div()
+        .absolute()
+        .left(190)
+        .top(170)
+        .size(250)
+        .rounded_full()
+        .bg(t.accent)
+        .opacity(0.035),
+    );
 
     // The dust: dim embers of finished to-dos and the quiet background stars.
-    for (const grain of sky.dust) {
-      children.push(
-        div()
-          .absolute()
-          .left(grain.x)
-          .top(grain.y)
-          .size(grain.size)
-          .rounded_full()
-          .bg(grain.color === "done" ? t.dim : t.muted)
-          .opacity(grain.opacity),
-      );
-    }
+    // A few of them twinkle on a slow native loop.
+    sky.dust.forEach((grain, i) => {
+      const x = px(grain.x);
+      const y = py(grain.y);
+      if (!inView(x, y, 4)) return;
+      const dot = div()
+        .absolute()
+        .left(x)
+        .top(y)
+        .size(grain.size)
+        .rounded_full()
+        .bg(grain.color === "done" ? t.dim : t.muted);
+      if (grain.color === "star" && i % 6 === 0) {
+        dot.loop("opacity", {
+          from: 0.04,
+          to: Math.min(0.55, grain.opacity + 0.24),
+          period: 2200 + ((i * 193) % 1900),
+          easing: "ease-in-out",
+        });
+      } else {
+        dot.opacity(grain.opacity);
+      }
+      children.push(dot);
+    });
 
-    // The constellations: two soft halos behind each linked group.
-    for (const cluster of sky.clusters) {
+    // The constellations: three soft halos and a faint boundary ring behind
+    // each linked group; the middle halo breathes slowly.
+    for (const [gi, cluster] of sky.clusters.entries()) {
+      const cx = px(cluster.cx);
+      const cy = py(cluster.cy);
+      const r = cluster.r * zoom;
+      if (!inView(cx, cy, r + 20)) continue;
       children.push(
         div()
           .absolute()
-          .left(cluster.cx - cluster.r)
-          .top(cluster.cy - cluster.r)
-          .size(cluster.r * 2)
+          .left(cx - r)
+          .top(cy - r)
+          .size(r * 2)
+          .rounded_full()
+          .border_1()
+          .border_color(t.accent)
+          .opacity(0.09),
+      );
+      children.push(
+        div()
+          .absolute()
+          .left(cx - r)
+          .top(cy - r)
+          .size(r * 2)
+          .rounded_full()
+          .bg(t.accent)
+          .loop("opacity", { from: 0.03, to: 0.085, period: 4200 + gi * 900, easing: "ease-in-out" }),
+      );
+      children.push(
+        div()
+          .absolute()
+          .left(cx - r * 0.62)
+          .top(cy - r * 0.62)
+          .size(r * 1.24)
+          .rounded_full()
+          .bg(t.accent)
+          .opacity(0.05),
+      );
+      children.push(
+        div()
+          .absolute()
+          .left(cx - r * 0.36)
+          .top(cy - r * 0.36)
+          .size(r * 0.72)
           .rounded_full()
           .bg(t.accent)
           .opacity(0.055),
       );
-      children.push(
-        div()
-          .absolute()
-          .left(cluster.cx - cluster.r * 0.62)
-          .top(cluster.cy - cluster.r * 0.62)
-          .size(cluster.r * 1.24)
-          .rounded_full()
-          .bg(t.accent)
-          .opacity(0.06),
-      );
     }
 
-    // The threads between the linked stars: a wide faint glow under a crisp
-    // thin line.
+    // The threads between the linked stars: a wide faint glow, a mid glow and
+    // a crisp bright line.
     if (sky.edges.length) {
-      const threadPath = (width) => {
-        const builder = PathBuilder.stroke(width);
-        for (const edge of sky.edges) {
-          builder.move_to(edge.from.x, edge.from.y);
-          builder.line_to(edge.to.x, edge.to.y);
-        }
-        return builder.build();
-      };
-      children.push(
-        globalThis.window
-          .paint_path(threadPath(5), Background.solid(t.accent))
-          .absolute()
-          .top(0)
-          .left(0)
-          .size_full()
-          .opacity(0.1),
-      );
-      children.push(
-        globalThis.window
-          .paint_path(threadPath(1.2), Background.solid(t.accent))
-          .absolute()
-          .top(0)
-          .left(0)
-          .size_full()
-          .opacity(0.55),
-      );
+      const edge = sky.edges[0];
+      const visible = sky.edges.some((e) => {
+        const a = { x: px(e.from.x), y: py(e.from.y) };
+        const b = { x: px(e.to.x), y: py(e.to.y) };
+        return inView(a.x, a.y, 40) || inView(b.x, b.y, 40);
+      });
+      if (visible || sky.edges.length === 1) {
+        const threadPath = (width) => {
+          const builder = PathBuilder.stroke(width);
+          for (const e of sky.edges) {
+            builder.move_to(px(e.from.x), py(e.from.y));
+            builder.line_to(px(e.to.x), py(e.to.y));
+          }
+          return builder.build();
+        };
+        children.push(
+          globalThis.window
+            .paint_path(threadPath(8), Background.solid(t.accent))
+            .absolute()
+            .top(0)
+            .left(0)
+            .size_full()
+            .opacity(0.06),
+        );
+        children.push(
+          globalThis.window
+            .paint_path(threadPath(3), Background.solid(t.accent))
+            .absolute()
+            .top(0)
+            .left(0)
+            .size_full()
+            .opacity(0.16),
+        );
+        children.push(
+          globalThis.window
+            .paint_path(threadPath(1), Background.solid(t.accent))
+            .absolute()
+            .top(0)
+            .left(0)
+            .size_full()
+            .opacity(0.7),
+        );
+      }
     }
 
     // The stars themselves.
@@ -783,17 +1029,93 @@ export default class Pungitore extends View {
       children.push(this.star(t, entry, this.selected === entry.text, entry.index === 0));
     }
 
+    // The HUD: a quiet status chip, the drag/scroll hint, and the navigation
+    // toolbar (zoom -, percentage, zoom +, fit).
+    const linkedCount = sky.clusters.length;
+    const statusText =
+      `${sky.stars.length} ${sky.stars.length === 1 ? "star" : "stars"}` +
+      (linkedCount ? ` · ${linkedCount} ${linkedCount === 1 ? "constellation" : "constellations"}` : "");
+    children.push(
+      h_flex()
+        .id("star-map-status")
+        .absolute()
+        .left(10)
+        .top(10)
+        .h(22)
+        .px(8)
+        .gap(5)
+        .items_center()
+        .rounded(7)
+        .bg(t.chrome)
+        .border_1()
+        .border_color(t.border)
+        .opacity(0.92)
+        .child(svg("mods/pungitore-panel/star.svg").size(9).text_color(t.accent))
+        .child(div().text_size(9.5).text_color(t.muted).child(statusText)),
+    );
+    children.push(
+      div()
+        .absolute()
+        .left(10)
+        .bottom(10)
+        .text_size(9)
+        .text_color(t.dim)
+        .child("drag to pan · scroll to zoom"),
+    );
+    const toolbar = h_flex()
+      .id("star-nav")
+      .absolute()
+      .right(10)
+      .bottom(10)
+      .h(28)
+      .px(3)
+      .gap(1)
+      .items_center()
+      .rounded(9)
+      .bg(t.chrome)
+      .border_1()
+      .border_color(t.border)
+      .shadow_lg()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    toolbar.child(
+      this.navButton(t, "star-zoom-out", "mods/pungitore-panel/minus.svg", "Zoom out", (_e, cx) => this.zoomBy(0.8, cx)),
+    );
+    toolbar.child(
+      div()
+        .id("star-zoom")
+        .w(36)
+        .text_center()
+        .text_size(9.5)
+        .font_medium()
+        .text_color(t.muted)
+        .child(`${Math.round(this.view.zoom * 100)}%`),
+    );
+    toolbar.child(
+      this.navButton(t, "star-zoom-in", "mods/pungitore-panel/plus.svg", "Zoom in", (_e, cx) => this.zoomBy(1.25, cx)),
+    );
+    toolbar.child(div().w(1).h(14).bg(t.border).mx(2));
+    toolbar.child(
+      this.navButton(t, "star-fit", "mods/pungitore-panel/fit.svg", "Fit the sky", (_e, cx) => this.fitMap(cx)),
+    );
+    children.push(toolbar);
+
     return [
       v_flex()
         .id("star-map")
         .relative()
         .w_full()
-        .h(sky.height)
-        .rounded(10)
+        .h(VIEW_H)
+        .rounded(12)
         .overflow_hidden()
         .bg(t.background)
         .border_1()
         .border_color(t.border)
+        .cursor_grab()
+        .when(this.drag, (el) => el.cursor_grabbing())
+        .on_mouse_down("left", (e, _cx) => this.beginPan(e))
+        .on_mouse_move((e, cx) => this.movePan(e, cx))
+        .on_mouse_up("left", () => this.endPan())
+        .on_scroll_wheel((e, cx) => this.wheelMap(e, cx))
         .children(children),
     ];
   }
@@ -810,20 +1132,21 @@ export default class Pungitore extends View {
     if (!remote) {
       if (this.editing) {
         row1.push(this.button(t, "star-save", "Save", (_e, cx) => this.saveEdit(cx), { accent: true }));
-        row1.push(this.button(t, "star-cancel", "Cancel", (_e, cx) => {
-          this.editing = false;
-          this.editDraft = null;
-          cx.notify();
-        }));
+        row1.push(
+          this.button(t, "star-cancel", "Cancel", (_e, cx) => {
+            this.editing = false;
+            this.editDraft = null;
+            cx.notify();
+          }),
+        );
       } else {
         row1.push(this.button(t, "star-edit", "Edit", (_e, cx) => this.startEdit(text, cx)));
       }
     }
     row1.push(this.button(t, "star-close", "Close", (_e, cx) => this.closeMenu(cx)));
 
-    const row2 = remote
-      ? null
-      : this.editing
+    const row2 =
+      remote || this.editing
         ? null
         : h_flex()
             .id("star-actions")
@@ -836,24 +1159,33 @@ export default class Pungitore extends View {
     return v_flex()
       .id("star-menu")
       .w_full()
-      .gap(5)
-      .p(6)
-      .mt(4)
-      .rounded(8)
+      .gap(7)
+      .p(10)
+      .mt(6)
+      .rounded(12)
       .border_1()
       .border_color(t.accent)
-      .bg(t.raised)
-      .child(div().text_size(11).text_color(t.muted).child(text))
+      .bg(t.chrome)
+      .shadow_lg()
+      .child(
+        h_flex()
+          .w_full()
+          .gap(5)
+          .items_center()
+          .child(svg("mods/pungitore-panel/star.svg").size(9).text_color(t.accent))
+          .child(div().text_size(9).font_semibold().text_color(t.muted).child("PICKED TO-DO")),
+      )
+      .child(div().text_size(11.5).text_color(t.foreground).child(text))
       .when(this.editing, (el) =>
         el.child(
           h_flex()
             .id("star-edit-field")
-            .h(28)
-            .px(8)
+            .h(30)
+            .px(9)
             .items_center()
-            .rounded(6)
+            .rounded(8)
             .border_1()
-            .border_color(t.input)
+            .border_color(t.accent)
             .bg(t.background)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .child(Input.new(this.editDraft).flex_1().h_full().text_size(11.5).text_color(t.foreground)),

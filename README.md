@@ -104,7 +104,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 54 decision records
+│   ├── adr/                          # 55 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
@@ -586,7 +586,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — fifty-four decision records
+- [docs/adr/](./docs/adr/) — fifty-five decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 - [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys

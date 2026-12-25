@@ -61,7 +61,8 @@ const STYLE_METHODS = [
   "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
   "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
   "content", "trigger", "open_delay", "close_delay", "anchor",
-  "text_center", "overflow_hidden",
+  "text_center", "overflow_hidden", "transition", "loop",
+  "shadow_lg", "shadow_xl", "shadow_sm", "cursor_grab", "cursor_grabbing",
 ];
 
 const TEXT = []; // every string the view would show
@@ -71,6 +72,7 @@ const COLORS = []; // every colour the view would paint with
 const TOOLTIPS = []; // every tooltip the view hung on an element
 const HOVERS = []; // every HoverCard's open delay, by the card's id
 const PAINTED = []; // every native path the view painted
+const LOOPS = []; // every native loop animation the view declared
 
 // The handler of the button with that id, from that point on. A mod that
 // draws the same button twice (in two dialogs, say) is told apart by where
@@ -156,6 +158,12 @@ function element(label, initialId = null) {
         return (value) => {
           const card = [...HOVERS].reverse().find((h) => h.id === currentId);
           if (card) card.anchor = String(value);
+          return proxy;
+        };
+      }
+      if (prop === "loop") {
+        return (property, policy) => {
+          LOOPS.push({ id: currentId, property, policy });
           return proxy;
         };
       }
@@ -1010,7 +1018,21 @@ try {
   check("does not show the space's stale folder", !TEXT.some((s) => s === "stale"));
   check("is titled To-dos", TEXT.some((s) => s === "To-dos"), TEXT.join(" | ").slice(0, 200));
   check("shows the repository's list", TEXT.some((s) => s === "This repository"), TEXT.join(" | ").slice(0, 200));
-  check("shows a star mark for every to-do", TEXT.filter((s) => s === "✦").length === 3, TEXT.join(" | ").slice(0, 200));
+  check(
+    "shows the map status: the stars and the constellations",
+    TEXT.some((s) => s.includes("3 stars") && s.includes("1 constellation")),
+    TEXT.join(" | ").slice(0, 300),
+  );
+  check(
+    "offers the navigation controls",
+    ["star-zoom-out", "star-zoom-in", "star-fit"].every((id) => !!handlerForLast(id)),
+    JSON.stringify(CLICK_IDS.slice(-12)),
+  );
+  check(
+    "animates the sky with native loops",
+    LOOPS.length > 0 && LOOPS.every((l) => l.property === "opacity"),
+    JSON.stringify(LOOPS.slice(0, 4)),
+  );
   check(
     "reads the links between the to-dos",
     view.todos.links.some((l) => l.from === "First to-do" && l.to === "Second to-do"),
@@ -1036,6 +1058,18 @@ try {
     threads.some((p) => p.path.width >= 4) && threads.some((p) => p.path.width <= 2),
     JSON.stringify(threads.map((p) => p.path.width)),
   );
+
+  // The camera: zoom in, zoom out and fit.
+  const zoomBefore = view.view.zoom;
+  handlerForLast("star-zoom-in")?.({}, cx);
+  check("zoom in moves the camera closer", view.view.zoom > zoomBefore, `${zoomBefore} -> ${view.view.zoom}`);
+  view.render(cx);
+  handlerForLast("star-zoom-out")?.({}, cx);
+  check("zoom out moves the camera back", Math.abs(view.view.zoom - zoomBefore) < 0.001, `${view.view.zoom}`);
+  view.render(cx);
+  handlerForLast("star-fit")?.({}, cx);
+  check("fit recentres the sky", Math.abs(view.view.zoom - zoomBefore) < 0.001, `${view.view.zoom}`);
+  view.render(cx);
   check("shows the quick to-dos", TEXT.some((s) => s === "Quick to-dos"), TEXT.join(" | ").slice(0, 200));
   check("shows the quick to-do of the space", TEXT.some((s) => s.includes("Quick thing")), TEXT.join(" | ").slice(0, 200));
   check(
