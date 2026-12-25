@@ -36,27 +36,38 @@ before it goes out as the first message of a new session.
   The dot is green `#3fae6a` for working, amber for blocked, blue for done and
   grey for idle; an unknown status falls back to `theme().dim`, and an agent
   reported as `error` is drawn in the blocked colour.
-- Then the **star map**: every open to-do is a star, in the order the file
-  keeps them. A star is a row with 8px of side padding and 4px above and below,
-  rounded 6px, filled with `theme().raised` (and `theme().selected` when the
-  star is picked), holding a `✦` mark in 11px `theme().accent` for the first
-  one and `theme().dim` for the rest, and the text in 11.5px — `theme().foreground`
-  for the first one, `theme().muted` for the rest, truncated with an ellipsis.
-  To-dos linked to each other are drawn inside one constellation box: a
-  `v_flex` with 5px of padding, 3px between its stars, rounded 8px, a 1px
-  `theme().border` border and the `theme().popover` background. A star with no
-  link sits on its own.
-- Each star carries a `HoverCard` with `open_delay(0)`, `close_delay(0)` and
-  `anchor("right_center")` holding the whole to-do, at 11px in
-  `theme().foreground`, at most 240px wide.
-- A picked star opens the **menu card** under the map: 6px of padding, 5px
-  between the parts, rounded 8px, a 1px `theme().accent` border and the
-  `theme().raised` background. It repeats the to-do in 11px `theme().muted`,
-  then a row of buttons — **Send to chat** (filled `theme().solid`), **Edit**,
-  **Close** — and, when not editing, a second row — **Top**, **Bottom** and
-  **Drop** (the words of Drop in `theme().blocked`). In an edit, the row holds
-  the field (28px tall, rounded 6px, `theme().input` border, `theme().background`
-  fill) and **Save** and **Cancel** instead of Edit.
+- Then the **star map**: a 2D night sky inside a rounded, 1px `theme().border`
+  frame, `theme().background` underneath a soft `theme().surface` →
+  `theme().background` gradient painted over the whole canvas, with 10px corner
+  radius and no overflow. Every open to-do is a star at a point of its own on a
+  340px-wide canvas whose height grows with what it holds:
+  - A star is a `✦` glyph — 19px in `theme().accent` for the next to-do, 13.5px
+    in `theme().foreground` for the rest — centred in a 26px (next) or 20px box,
+    with two concentric halos behind it (62px and 28px for the next star, 44px
+    and 20px for the others, filled with the star's tint at 0.07–0.28 opacity)
+    so every star glows. The selected star also carries a 1px
+    `theme().accent` ring, and the next or selected star has two thin cross
+    rays in `theme().accent` at 0.35 opacity.
+  - Under (or above) each star is its name: the to-do cut to 34 characters with
+    a single ellipsis, 9.5px, centred in a 96px box, in `theme().foreground`
+    for the next/selected star and `theme().muted` for the rest.
+  - Linked to-dos are a **constellation**: each linked group takes a full row
+    of the sky, centred with up to ±32px of deterministic offset. Its members
+    sit around the centre at radius `min(82, 50 + 7·√n)` — the hub (a star
+    linked to all the others, when there is one) in the middle, the rest on an
+    ellipse — with labels on the side away from the middle.
+  - The links between the stars are **threads**, painted with
+    `window.paint_path`: one stroke 5px wide in `theme().accent` at 0.10
+    opacity behind a 1.2px stroke at 0.55, over the whole canvas.
+  - Behind each constellation are two soft circular halos in `theme().accent`
+    (0.055 and 0.06 opacity) marking its region of the sky.
+  - Unlinked to-dos are scattered over the field below the constellations by
+    deterministic rejection sampling: points in 54..286px across and the field
+    height down, kept at least 74px apart, labelled below.
+  - The **dust**: every finished to-do (up to 60) is a dim ember 1.4–3px wide
+    in `theme().dim` at 0.14–0.36 opacity, scattered over the whole canvas;
+    and 48 background stars 0.8–2.1px wide in `theme().muted` at 0.06–0.24
+    opacity complete the sky.
 - `N done` in 10.5px `theme().dim` under the map when its `TODO.md` has ticked
   boxes.
 - **Quick to-dos** — a second heading, in 12.5px semibold `theme().foreground`,
@@ -134,9 +145,11 @@ before it goes out as the first message of a new session.
 - **The links are indented arrow lines.** A line matching
   `^\s+→\s+(.*\S)\s*$` directly under a to-do belongs to it; both to-dos must
   be open in the file for the edge to appear. Links are undirected
-  (ADR-0051); the constellations are the connected groups, laid out
-  deterministically in file order with no animation, so the same `TODO.md`
-  always paints the same map.
+  (ADR-0051); the constellations are the connected groups.
+- **The sky is deterministic and still.** Every point comes from an FNV-1a
+  hash of the to-do's text and a salt, so the same `TODO.md` always paints the
+  same sky; there is no physics and no animation, and the map only changes
+  when the file does.
 - **The first open to-do is the next action.** Its `✦` is in `theme().accent`
   and its text in `theme().foreground`; the others are dimmer. It is a
   marker, not a filter: every star can be picked.
@@ -170,8 +183,11 @@ before it goes out as the first message of a new session.
   colours, and `checking()` to stand down during `herdr-app check`.
 - The gpui pieces it uses: `InputState.new({value, placeholder})` and
   `Input.new(state)` from `gpui-base` for the quick field and the edit field,
-  `HoverCard` for the star's description, a focus handle with `track_focus`
-  for the keyboard, and `cx.timer.every(5000, …)` for the poll.
+  `HoverCard` for the star's description, `PathBuilder` and `Background` from
+  `gpui-kit` with `window.paint_path` for the gradient sky and the luminous
+  threads, absolute positioning (`div().absolute().left(x).top(y)`) for every
+  star and grain of dust, a focus handle with `track_focus` for the keyboard,
+  and `cx.timer.every(5000, …)` for the poll.
 - The to-do tool is found the way the Learning Loop's script is: under
   `~/.claude/plugins/cache/pungitore-workspace/pungitore-core/<version>/scripts/todo.sh`,
   the newest installed version, with `fs.exists`.
@@ -238,8 +254,10 @@ before it goes out as the first message of a new session.
   repository name, with the dot in that status's colour.
 - Editing the repository's `TODO.md` while the panel is open changes what the
   panel shows within five seconds, with no reload.
-- Linked open to-dos are drawn in one constellation box; an unlinked to-do is
-  a star on its own; hovering a star shows the whole to-do at once.
+- Linked open to-dos are drawn as one constellation: a halo of its own,
+  luminous threads joining the stars, and labels around the centre; unlinked
+  to-dos are scattered over the field below; done to-dos and background stars
+  are dust; hovering a star shows the whole to-do at once.
 - Clicking a star opens its menu card, not the confirmation dialog; Send opens
   the dialog with the to-do; Edit, Top, Bottom and Drop run `todo.sh` with the
   matching verb and re-read the file; Close clears the menu.

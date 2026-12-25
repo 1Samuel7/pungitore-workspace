@@ -11,7 +11,7 @@
 // a dialog, where it can be read, changed, and only then sent as the first
 // message of a new session.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, HoverCard } from "gpui-base";
 import * as fs from "fs/promises";
 import {
@@ -21,6 +21,7 @@ import {
 
 const OPEN = /^\s*[-*]\s+\[ \]\s+(.*\S)\s*$/;
 const DONE = /^\s*[-*]\s+\[[xX]\]/;
+const DONE_TEXT = /^\s*[-*]\s+\[[xX]\]\s+(.*\S)\s*$/;
 // A link: an indented arrow line under the to-do it belongs to (ADR-0051).
 const LINK = /^\s+→\s+(.*\S)\s*$/;
 
@@ -48,6 +49,7 @@ const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(
 function parseTodos(text) {
   const open = [];
   const links = [];
+  const doneItems = [];
   let done = 0;
   let current = null;
   for (const line of text.split("\n")) {
@@ -59,6 +61,8 @@ function parseTodos(text) {
     }
     if (DONE.test(line)) {
       done += 1;
+      const finished = DONE_TEXT.exec(line);
+      if (finished) doneItems.push(finished[1]);
       current = null;
       continue;
     }
@@ -69,7 +73,7 @@ function parseTodos(text) {
     }
     if (line.trim() !== "") current = null;
   }
-  return { open, done, links };
+  return { open, done, doneItems, links };
 }
 
 // The constellations of the to-dos: the connected groups of open items that
@@ -107,6 +111,181 @@ function constellations(open, links) {
   }
   groups.sort((a, b) => order.get(a[0]) - order.get(b[0]));
   return groups;
+}
+
+// --- the sky ----------------------------------------------------------------
+//
+// The map is a real 2D sky: stars are placed at points on a field, the links
+// between them are drawn as luminous threads, and the linked groups sit
+// inside soft constellations of their own (ADR-0052). Everything is
+// deterministic: positions come from a hash of the text, so the same file
+// always paints the same sky and nothing drifts between redraws.
+
+const MAP_W = 340;
+const LABEL_W = 96;
+
+// A small, stable hash of a string — FNV-1a, 32 bits.
+function hashOf(value) {
+  let h = 2166136261;
+  const text = String(value);
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// A fraction in [0, 1) from a hash and a salt.
+function randOf(value, salt = 0) {
+  const h = hashOf(`${value}|${salt}`);
+  return (h % 100000) / 100000;
+}
+
+function labelOf(text) {
+  const clean = String(text).replace(/\s+/g, " ").trim();
+  return clean.length > 34 ? `${clean.slice(0, 33)}…` : clean;
+}
+
+// The whole map, as data: the stars (with their 2D points), the edges to draw
+// between them, the halos of the constellations, and the dust of the finished
+// to-dos and the background sky.
+function layoutSky(open, links, doneItems = []) {
+  const groups = constellations(open, links);
+  const linked = groups.filter((g) => g.length > 1);
+  const singles = groups.filter((g) => g.length === 1).map((g) => g[0]);
+  const indexOf = new Map(open.map((text, index) => [text, index]));
+  const star = new Map();
+  const clusters = [];
+
+  // Linked to-dos: each constellation takes a full row of the sky, centred,
+  // with its own room. Its members are placed around the centre — the hub in
+  // the middle when there is one, the rest on an ellipse — and the stars carry
+  // their labels on the side away from the middle so they do not collide.
+  let y = 16;
+  for (const [gi, members] of linked.entries()) {
+    const n = members.length;
+    const key = members.join("|");
+    const radius = Math.min(82, 50 + 7 * Math.sqrt(n));
+    const phase = randOf(key, 1) * Math.PI * 2;
+    const hub = (() => {
+      const degree = new Map(members.map((m) => [m, 0]));
+      for (const link of links ?? []) {
+        if (degree.has(link.from) && degree.has(link.to) && link.from !== link.to) {
+          degree.set(link.from, degree.get(link.from) + 1);
+          degree.set(link.to, degree.get(link.to) + 1);
+        }
+      }
+      const sorted = [...degree.entries()].sort((a, b) => b[1] - a[1]);
+      return n >= 3 && sorted[0][1] >= n - 1 ? sorted[0][0] : null;
+    })();
+    const cx = MAP_W / 2 + (randOf(key, 2) - 0.5) * 64;
+    const cy = y + 40 + radius * 0.78;
+    const ring = hub ? members.filter((m) => m !== hub) : members;
+    const placed = new Map();
+    if (hub) {
+      placed.set(hub, {
+        x: cx + (randOf(key, 3) - 0.5) * 8,
+        y: cy + (randOf(key, 4) - 0.5) * 8,
+        labelPos: "above",
+      });
+    }
+    ring.forEach((text, i) => {
+      const angle = phase + (Math.PI * 2 * i) / ring.length;
+      placed.set(text, {
+        x: cx + Math.cos(angle) * radius + (randOf(text, 5) - 0.5) * 7,
+        y: cy + Math.sin(angle) * radius * 0.78 + (randOf(text, 6) - 0.5) * 6,
+        labelPos: Math.sin(angle) > 0.15 ? "below" : "above",
+      });
+    });
+    for (const text of members) {
+      const point = placed.get(text);
+      star.set(text, { text, index: indexOf.get(text), ...point });
+    }
+    clusters.push({ cx, cy, r: radius + 24, gi });
+    y += radius * 2 * 0.78 + 68;
+  }
+
+  // The stars with no links are scattered over the field below the
+  // constellations: deterministic points found by rejection, keeping their
+  // distance, so they look like a sky rather than a grid.
+  const fieldTop = singles.length ? y + (linked.length ? 18 : 8) : y;
+  const fieldH = singles.length ? Math.max(180, Math.ceil(singles.length / 2) * 88 + 36) : 0;
+  const scattered = [];
+  singles.forEach((text) => {
+    let best = null;
+    let bestDist = -1;
+    for (let k = 0; k < 90; k++) {
+      const x = 54 + randOf(text, 20 + k) * (MAP_W - 108);
+      const yy = fieldTop + 34 + randOf(text, 140 + k) * Math.max(1, fieldH - 70);
+      let dist = Infinity;
+      for (const other of scattered) dist = Math.min(dist, Math.hypot(other.x - x, other.y - yy));
+      if (dist >= 74) {
+        best = { x, y: yy };
+        break;
+      }
+      if (dist > bestDist) {
+        bestDist = dist;
+        best = { x, y: yy };
+      }
+    }
+    best.labelPos = "below";
+    scattered.push(best);
+    star.set(text, { text, index: indexOf.get(text), ...best });
+  });
+  const height = Math.max(220, fieldTop + (singles.length ? fieldH : 10));
+
+  const stars = open.map((text) => star.get(text)).filter(Boolean);
+
+  // The threads: each link between two placed stars, drawn once.
+  const edges = [];
+  const seen = new Set();
+  for (const link of links ?? []) {
+    const a = star.get(link.from);
+    const b = star.get(link.to);
+    if (!a || !b || a === b) continue;
+    const a2 = a.index < b.index ? a : b;
+    const b2 = a2 === a ? b : a;
+    const key = `${a2.index}:${b2.index}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    edges.push({ from: { x: a2.x, y: a2.y }, to: { x: b2.x, y: b2.y } });
+  }
+
+  // The dust: finished to-dos as dim embers, and a quiet field of background
+  // stars so the sky is never empty.
+  const dust = [];
+  doneItems.slice(0, 60).forEach((text, i) => {
+    dust.push({
+      x: 8 + randOf(text, 9) * (MAP_W - 16),
+      y: 8 + randOf(text, 10) * (height - 16),
+      size: 1.4 + randOf(text, 11) * 1.6,
+      opacity: 0.14 + randOf(text, 12) * 0.22,
+      color: "done",
+    });
+  });
+  for (let i = 0; i < 48; i++) {
+    dust.push({
+      x: 4 + randOf(`sky-${i}`, 13) * (MAP_W - 8),
+      y: 4 + randOf(`sky-${i}`, 14) * (height - 8),
+      size: 0.8 + randOf(`sky-${i}`, 15) * 1.3,
+      opacity: 0.06 + randOf(`sky-${i}`, 16) * 0.18,
+      color: "star",
+    });
+  }
+
+  return { width: MAP_W, height, stars, edges, clusters, dust };
+}
+
+// A rectangle covering the whole of an element, for the painted sky and its
+// threads.
+function fullRect() {
+  return PathBuilder.fill()
+    .move_to("0%", "0%")
+    .line_to("100%", "0%")
+    .line_to("100%", "100%")
+    .line_to("0%", "100%")
+    .close()
+    .build();
 }
 
 // The name of the repository: the last segment of the folder it lives in.
@@ -182,7 +361,7 @@ async function findTodos(folder, machine) {
     if (!up || up === dir) break;
     dir = up;
   }
-  return { folder, open: [], done: 0, links: [], missing: true };
+  return { folder, open: [], done: 0, doneItems: [], links: [], missing: true };
 }
 
 // The quick to-dos of every space, as a copy: what is written back is what
@@ -200,7 +379,7 @@ function quickStore() {
 export default class Pungitore extends View {
   init(_props, cx) {
     this.target = null;
-    this.todos = { open: [], done: 0, links: [], missing: true };
+    this.todos = { open: [], done: 0, doneItems: [], links: [], missing: true };
     this.key = null;
     this.loading = false;
     this.typing = false;
@@ -242,7 +421,7 @@ export default class Pungitore extends View {
     const key = Pungitore.keyOf(here);
     const todos = here && here.folder
       ? await findTodos(here.folder, here.space.machine)
-      : { folder: null, open: [], done: 0, links: [], missing: true };
+      : { folder: null, open: [], done: 0, doneItems: [], links: [], missing: true };
     // The person moved on while the file was being read: what came back
     // belongs to a repository the panel is no longer showing.
     if (key !== this.key) return;
@@ -385,86 +564,238 @@ export default class Pungitore extends View {
       );
   }
 
-  // A star: the to-do with its mark, the whole of it on hover at once, and a
-  // click that picks it for the menu.
-  star(t, text, index) {
-    const chip = h_flex()
+  // A star in the sky: a glowing point at its own place on the canvas, its
+  // name under it, and the whole of the to-do on hover at once. A click picks
+  // it for the menu.
+  star(t, entry, selected, first) {
+    const { text, index, x, y } = entry;
+    const size = first ? 26 : 20;
+    const halo = first ? 62 : 44;
+    const tint = first || selected ? t.accent : t.foreground;
+
+    const node = h_flex()
       .id(`star-${index}`)
-      .w_full()
-      .min_w(0)
-      .px(8)
-      .py(4)
-      .gap(6)
-      .rounded(6)
+      .w(size)
+      .h(size)
+      .relative()
       .items_center()
+      .justify_center()
       .cursor_pointer()
-      .bg(this.selected === text ? t.selected : t.raised)
-      .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.select(text, cx))
-      .child(div().flex_none().text_size(11).text_color(index === 0 ? t.accent : t.dim).child("✦"))
+      // Two soft halos around the point: the glow of the star.
       .child(
         div()
-          .flex_1()
-          .min_w(0)
+          .absolute()
+          .left(-(halo - size) / 2)
+          .top(-(halo - size) / 2)
+          .size(halo)
+          .rounded_full()
+          .bg(tint)
+          .opacity(first ? 0.16 : selected ? 0.14 : 0.07),
+      )
+      .child(
+        div()
+          .absolute()
+          .left(-(halo * 0.45 - size) / 2)
+          .top(-(halo * 0.45 - size) / 2)
+          .size(halo * 0.45)
+          .rounded_full()
+          .bg(tint)
+          .opacity(first ? 0.28 : selected ? 0.22 : 0.13),
+      )
+      .child(
+        div()
+          .text_size(first ? 19 : 13.5)
+          .text_color(first || selected ? t.accent : t.foreground)
+          .child("✦"),
+      )
+      .when(selected, (el) =>
+        el.child(
+          div()
+            .absolute()
+            .left(-6)
+            .top(-6)
+            .size(size + 12)
+            .rounded_full()
+            .border_1()
+            .border_color(t.accent),
+        ),
+      )
+      .when(first || selected, (el) =>
+        el
+          .child(
+            div()
+              .absolute()
+              .left(-halo * 0.38)
+              .top(size / 2)
+              .w(halo * 0.76)
+              .h(1)
+              .bg(t.accent)
+              .opacity(0.35),
+          )
+          .child(
+            div()
+              .absolute()
+              .left(size / 2)
+              .top(-halo * 0.38)
+              .w(1)
+              .h(halo * 0.76)
+              .bg(t.accent)
+              .opacity(0.35),
+          ),
+      )
+      .child(
+        div()
+          .absolute()
+          .left(-(LABEL_W - size) / 2)
+          .top(entry.labelPos === "above" ? -(size - 2) : size + 2)
+          .w(LABEL_W)
+          .text_center()
           .truncate()
-          .text_size(11.5)
-          .text_color(index === 0 ? t.foreground : t.muted)
-          .child(text),
+          .text_size(9.5)
+          .text_color(first || selected ? t.foreground : t.muted)
+          .child(labelOf(text)),
       );
 
-    return HoverCard.new(`star-tip-${index}`)
-      .w_full()
-      .open_delay(0)
-      .close_delay(0)
-      .anchor("right_center")
-      .trigger(chip)
-      .content(
-        div()
-          .px(9)
-          .py(6)
-          .max_w(240)
-          .rounded(7)
-          .bg(t.popover)
-          .border_1()
-          .border_color(t.border)
-          .text_size(11)
-          .text_color(t.foreground)
-          .child(text),
+    return div()
+      .absolute()
+      .left(x - size / 2)
+      .top(y - size / 2)
+      .w(size)
+      .h(size)
+      .child(
+        HoverCard.new(`star-tip-${index}`)
+          .w_full()
+          .open_delay(0)
+          .close_delay(0)
+          .anchor("right_center")
+          .trigger(node)
+          .content(
+            v_flex()
+              .px(10)
+              .py(7)
+              .max_w(250)
+              .gap(3)
+              .rounded(8)
+              .bg(t.popover)
+              .border_1()
+              .border_color(first ? t.accent : t.border)
+              .when(first, (el) => el.child(div().text_size(9.5).font_semibold().text_color(t.accent).child("NEXT")))
+              .child(div().text_size(11).text_color(t.foreground).child(text)),
+          ),
       );
   }
 
-  // The star map: every open to-do is a star, and the ones that need each
-  // other sit together in a constellation box. The order of the file decides
-  // the order of the boxes, and nothing moves until the file changes
-  // (ADR-0052).
+  // The star map: a 2D sky inside the panel. Every open to-do is a star at a
+  // point of its own; the links between them are drawn as luminous threads;
+  // linked groups sit in soft constellation halos; the finished to-dos and a
+  // background field are dust. The layout is computed from the file, so the
+  // same TODO.md always paints the same sky (ADR-0052).
   starMap(t, target, todos) {
     if (this.loading) return [div().px(8).py(3).text_size(11).text_color(t.dim).child("reading…")];
     if (!todos.open.length) {
       return [div().px(8).py(3).text_size(11).text_color(t.dim).child(todos.missing ? "no TODO.md" : "nothing to do")];
     }
-    const groups = constellations(todos.open, todos.links);
-    let index = 0;
+    const sky = layoutSky(todos.open, todos.links, todos.doneItems);
     const children = [];
-    for (const [gi, members] of groups.entries()) {
-      const stars = members.map((text) => this.star(t, text, index++));
-      if (members.length > 1) {
-        children.push(
-          v_flex()
-            .id(`star-constellation-${gi}`)
-            .w_full()
-            .gap(3)
-            .p(5)
-            .rounded(8)
-            .border_1()
-            .border_color(t.border)
-            .bg(t.popover)
-            .children(stars),
-        );
-      } else {
-        children.push(stars[0]);
-      }
+
+    // The night sky: a soft gradient over the whole canvas.
+    children.push(
+      globalThis.window
+        .paint_path(fullRect(), Background.linear_gradient(160, t.surface, t.background))
+        .absolute()
+        .top(0)
+        .left(0)
+        .size_full(),
+    );
+
+    // The dust: dim embers of finished to-dos and the quiet background stars.
+    for (const grain of sky.dust) {
+      children.push(
+        div()
+          .absolute()
+          .left(grain.x)
+          .top(grain.y)
+          .size(grain.size)
+          .rounded_full()
+          .bg(grain.color === "done" ? t.dim : t.muted)
+          .opacity(grain.opacity),
+      );
     }
-    return [v_flex().id("star-map").w_full().gap(4).px(2).children(children)];
+
+    // The constellations: two soft halos behind each linked group.
+    for (const cluster of sky.clusters) {
+      children.push(
+        div()
+          .absolute()
+          .left(cluster.cx - cluster.r)
+          .top(cluster.cy - cluster.r)
+          .size(cluster.r * 2)
+          .rounded_full()
+          .bg(t.accent)
+          .opacity(0.055),
+      );
+      children.push(
+        div()
+          .absolute()
+          .left(cluster.cx - cluster.r * 0.62)
+          .top(cluster.cy - cluster.r * 0.62)
+          .size(cluster.r * 1.24)
+          .rounded_full()
+          .bg(t.accent)
+          .opacity(0.06),
+      );
+    }
+
+    // The threads between the linked stars: a wide faint glow under a crisp
+    // thin line.
+    if (sky.edges.length) {
+      const threadPath = (width) => {
+        const builder = PathBuilder.stroke(width);
+        for (const edge of sky.edges) {
+          builder.move_to(edge.from.x, edge.from.y);
+          builder.line_to(edge.to.x, edge.to.y);
+        }
+        return builder.build();
+      };
+      children.push(
+        globalThis.window
+          .paint_path(threadPath(5), Background.solid(t.accent))
+          .absolute()
+          .top(0)
+          .left(0)
+          .size_full()
+          .opacity(0.1),
+      );
+      children.push(
+        globalThis.window
+          .paint_path(threadPath(1.2), Background.solid(t.accent))
+          .absolute()
+          .top(0)
+          .left(0)
+          .size_full()
+          .opacity(0.55),
+      );
+    }
+
+    // The stars themselves.
+    for (const entry of sky.stars) {
+      children.push(this.star(t, entry, this.selected === entry.text, entry.index === 0));
+    }
+
+    return [
+      v_flex()
+        .id("star-map")
+        .relative()
+        .w_full()
+        .h(sky.height)
+        .rounded(10)
+        .overflow_hidden()
+        .bg(t.background)
+        .border_1()
+        .border_color(t.border)
+        .children(children),
+    ];
   }
 
   // The menu of the star that was clicked: send it to the chat, edit it, drop
@@ -759,7 +1090,7 @@ export default class Pungitore extends View {
     if (key !== this.key) {
       this.key = key;
       this.loading = true;
-      this.todos = { open: [], done: 0, links: [], missing: true };
+      this.todos = { open: [], done: 0, doneItems: [], links: [], missing: true };
       cx.timer.after(0, (cx) => this.load(cx, here));
     }
     const target = this.target;
