@@ -197,7 +197,7 @@ function element(label, initialId = null) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [] };
+const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -406,6 +406,11 @@ const theme = {
   chrome: "#181818", selected: "#242424", border: "#2a2a2a",
 };
 
+// The pid of the core the mock Herdr is talking to. A core that was started
+// again has a new one, and that is how the sessions mod tells a terminal that
+// was lost from one whose conversation was closed on purpose.
+let corePid = 4242;
+
 
 // Where the mock machine says a repository is: the checkout it already had in
 // its projects root, the checkout an open space stands in, the clone it would
@@ -448,7 +453,15 @@ const mockHerdr = {
     { name: "tron-blue", colors: { background: "#000", foreground: "#fff" } },
   ],
   // The core's own commands: the list of machines, as the sidebar asks for it.
-  hc: async (args) => ({ code: 0, stdout: JSON.stringify({ machines: [] }), stderr: "" }),
+  hc: async (args) => {
+    calls.hc.push(args);
+    // The pid of the core: the sessions mod asks for it, and a core that was
+    // started again has a new one.
+    if (args?.[0] === "server" && args?.[1] === "status") {
+      return { code: 0, stdout: JSON.stringify({ pid: corePid }), stderr: "" };
+    }
+    return { code: 0, stdout: JSON.stringify({ machines: [] }), stderr: "" };
+  },
   // Watching a folder on this computer: it never changes in the mock.
   watchFolder: () => new Promise(() => {}),
   shared: (key) => store[key],
@@ -818,6 +831,24 @@ const virtualFs = vdir({
               updatedAt: 1797650874185,
             }),
           ),
+          // A session that never had a message: Claude Code writes no
+          // transcript for it, so there is no conversation to go back to.
+          "8888.json": file(
+            JSON.stringify({
+              pid: 8888,
+              sessionId: "sess-empty",
+              cwd: "/repo/src",
+              name: "Claude Code",
+              updatedAt: 1797650874185,
+            }),
+          ),
+        }),
+        // The transcripts of the conversations: one file per conversation, in
+        // the folder of the project, named after the session.
+        projects: vdir({
+          "-repo-src": vdir({
+            "sess-1.jsonl": file('{"type":"user"}\n'),
+          }),
         }),
         plugins: vdir({
           cache: vdir({
@@ -2968,6 +2999,165 @@ try {
     "and the colour that was clicked last is the one that is left",
     JSON.parse(calls.files.filter((w) => w.path === "/repo/.pungitore/look.json").pop()?.text ?? "{}").color === "#e2564a",
     JSON.stringify(calls.files.slice(-3).map((w) => w.text)),
+  );
+  // --- the sessions mod ----------------------------------------------------
+  //
+  // The mod that writes down the conversations that are running, and puts them
+  // back when the machine comes back. The mock machine holds a terminal
+  // running Claude Code, with the session file Claude Code writes for it, one
+  // terminal that belongs to another machine, and one whose session never had
+  // a message.
+
+  console.log("sessions mod");
+
+  // The terminal running an agent, the terminal of another machine, the plain
+  // shell a terminal comes back as after a shutdown, and the agent whose
+  // session never had a message.
+  const sessAgent = {
+    address: "t9",
+    title: "Claude Code",
+    cwd: "/repo/src",
+    state: "live",
+    labels: { "herdr.space": "sp9", "herdr.tab": "tb9" },
+    foreground: { argv: ["claude", "--dangerously-skip-permissions"], name: "claude", pid: 9999, cwd: "/repo/src" },
+  };
+  const sessOther = {
+    address: "desktop/t9",
+    title: "Claude Code",
+    cwd: "/repo/src",
+    state: "live",
+    foreground: { argv: ["claude"], name: "claude", pid: 8888, cwd: "/repo/src" },
+  };
+  const sessShell = {
+    address: "t9",
+    title: "samuel@covenant:/repo/src",
+    cwd: "/repo/src",
+    state: "live",
+    labels: { "herdr.space": "sp9", "herdr.tab": "tb9" },
+    foreground: { argv: ["/bin/bash"], name: "bash", pid: 555, cwd: "/repo/src" },
+  };
+  const sessEmpty = {
+    address: "t8",
+    title: "Claude Code",
+    cwd: "/repo/src",
+    state: "live",
+    labels: { "herdr.space": "sp8", "herdr.tab": "tb8" },
+    foreground: { argv: ["claude"], name: "claude", pid: 8888, cwd: "/repo/src" },
+  };
+  const sessSwap = (address, terminal) => {
+    const at = terminals.findIndex((t) => t.address === address);
+    if (at < 0) terminals.push(terminal);
+    else terminals[at] = terminal;
+  };
+
+  terminals.push(sessAgent, sessOther, sessEmpty);
+  const SessModule = (await loadModule("pungitore-sessions")).default;
+  const sessionsView = new SessModule({});
+  sessionsView.init(undefined, cx);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  const sessReadLedger = async () => {
+    try {
+      return JSON.parse(await mockFs.readFile("/home/u/.config/herdr-app/sessions/ledger.json", "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const sessSends = () => calls.hc.filter((a) => a?.[0] === "send");
+
+  let sessLedger = await sessReadLedger();
+  check("writes the ledger under Herdr's app home", sessLedger !== null);
+  check(
+    "writes down the session of the terminal running Claude Code",
+    sessLedger?.sessions?.t9?.id === "sess-1",
+    JSON.stringify(sessLedger?.sessions ?? {}),
+  );
+  check("writes down the folder the session works in", sessLedger?.sessions?.t9?.cwd === "/repo/src");
+  check(
+    "writes down the space and the tab the terminal belongs to",
+    sessLedger?.sessions?.t9?.space === "sp9" && sessLedger?.sessions?.t9?.tab === "tb9",
+    JSON.stringify(sessLedger?.sessions?.t9 ?? {}),
+  );
+  check(
+    "writes down the program the session was started with",
+    JSON.stringify(sessLedger?.sessions?.t9?.argv) === JSON.stringify(["claude", "--dangerously-skip-permissions"]),
+    JSON.stringify(sessLedger?.sessions?.t9?.argv ?? []),
+  );
+  check(
+    "leaves another machine's terminal alone",
+    !sessLedger?.sessions?.["desktop/t9"],
+    JSON.stringify(Object.keys(sessLedger?.sessions ?? {})),
+  );
+
+  // The strip under the dock says how many conversations are saved.
+  const sessStripBefore = TEXT.length;
+  sessionsView.render(cx);
+  check(
+    "says how many conversations are saved",
+    TEXT.slice(sessStripBefore).some((s) => s.includes("2 ses")),
+    TEXT.slice(sessStripBefore).join(" | "),
+  );
+
+  // The conversation is closed by hand: the terminal is a plain shell again
+  // and the core is the same one. Nothing is resumed, and the entry is gone.
+  sessSwap("t9", sessShell);
+  calls.hc.length = 0;
+  await sessionsView.tick(cx);
+  check(
+    "does not resume a conversation that was closed on purpose",
+    sessSends().length === 0,
+    JSON.stringify(calls.hc),
+  );
+  sessLedger = await sessReadLedger();
+  check("and forgets it", !sessLedger?.sessions?.t9, JSON.stringify(sessLedger?.sessions ?? {}));
+
+  // The machine comes back: the terminal is a plain shell again and the core
+  // is a new one.
+  sessSwap("t9", sessAgent);
+  await sessionsView.tick(cx);
+  sessLedger = await sessReadLedger();
+  check("writes the session down again", sessLedger?.sessions?.t9?.id === "sess-1");
+  corePid = 7777;
+  sessSwap("t9", sessShell);
+  calls.hc.length = 0;
+  await sessionsView.tick(cx);
+  const sessSent = sessSends();
+  check("puts the conversation back", sessSent.length === 1, JSON.stringify(calls.hc));
+  check(
+    "resumes the exact session, in its folder, with the flags that are safe",
+    sessSent[0]?.[2] === "cd '/repo/src' && claude --resume sess-1 --dangerously-skip-permissions",
+    String(sessSent[0]?.[2] ?? ""),
+  );
+
+  // A session that never had a message has no transcript: there is no
+  // conversation to go back to, and the terminal is left alone.
+  sessSwap("t8", {
+    ...sessEmpty,
+    foreground: { argv: ["/bin/bash"], name: "bash", pid: 556, cwd: "/repo/src" },
+  });
+  calls.hc.length = 0;
+  await sessionsView.tick(cx);
+  check(
+    "does not resume a conversation that does not exist",
+    sessSends().length === 0,
+    JSON.stringify(calls.hc),
+  );
+  sessLedger = await sessReadLedger();
+  check("and forgets it", !sessLedger?.sessions?.t8, JSON.stringify(sessLedger?.sessions ?? {}));
+
+  // The strip says that the conversations were put back.
+  const sessStripAfter = TEXT.length;
+  sessionsView.render(cx);
+  check(
+    "says that the conversations were put back",
+    TEXT.slice(sessStripAfter).some((s) => s.includes("sesión retomada")),
+    TEXT.slice(sessStripAfter).join(" | "),
+  );
+
+  terminals.length = 0;
+  terminals.push(
+    { address: "t1", title: "Claude Code", cwd: "/repo/src", foreground: { cwd: "/repo/src" } },
+    { address: "t2", title: "samuel@covenant:/tmp", cwd: "/tmp", foreground: { cwd: "/tmp" } },
   );
 } finally {
   rmSync(root, { recursive: true, force: true });

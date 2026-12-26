@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # install-setup.sh — put the Herdr setup where Herdr looks for it.
 #
-# The setup is the mods, the layout, the themes, the key bindings and the
-# settings. They ship inside the plugin, but the plugin's install directory
-# changes on every update, so what Herdr runs from has to be a copy, not a
-# link to it.
+# The setup is the mods, the layout, the themes, the key bindings, the
+# settings and the systemd unit that starts Herdr with the machine. They ship
+# inside the plugin, but the plugin's install directory changes on every
+# update, so what Herdr runs from has to be a copy, not a link to it.
 #
 #   install-setup.sh             install or update the setup
 #   install-setup.sh --dry-run   say what would happen, change nothing
@@ -19,7 +19,9 @@ set -uo pipefail
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODS_DIR="$PLUGIN_DIR/mods"
 WORKSPACE_DIR="$PLUGIN_DIR/workspace"
+UNITS_DIR="$WORKSPACE_DIR/systemd"
 APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
 DRY_RUN=0
 
@@ -40,6 +42,17 @@ owned_mods() {
 # loading a panel the layout no longer asks for.
 retired_mods() {
   echo "herdr-help"
+}
+
+# The systemd units this setup owns: the ones that start Herdr with the
+# machine, so that the spaces and the conversations are there when it comes
+# back (ADR-0056).
+owned_units() {
+  [ -d "$UNITS_DIR" ] || return 0
+  for file in "$UNITS_DIR"/*.service; do
+    [ -f "$file" ] || continue
+    basename "$file"
+  done
 }
 
 copy_mod() {
@@ -65,6 +78,21 @@ remove() {
       say "nothing to remove at $target"
     fi
   done
+  # The unit goes too, and it stops being wanted at the next session: a
+  # Herdr that nobody asked for should not open a window by itself.
+  for unit in $(owned_units); do
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl --user disable --now "$unit" >/dev/null 2>&1 || true
+    fi
+    target="$UNIT_DIR/$unit"
+    if [ -f "$target" ]; then
+      rm -f "$target"
+      say "removed: $target"
+    else
+      say "nothing to remove at $target"
+    fi
+  done
+  command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload >/dev/null 2>&1 || true
   say ""
   say "The layout, the themes, the keys and the settings were left in place."
 }
@@ -104,6 +132,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   say "  themes    $(cd "$WORKSPACE_DIR/themes" 2>/dev/null && ls -1 | tr '\n' ' ')"
   say "  keys      keys.json"
   say "  settings  settings.json"
+  say "  units     $(owned_units | tr '\n' ' ') (in $UNIT_DIR, enabled for the session)"
   say ""
   say "  the copies already there would be kept in $BACKUP_DIR"
   exit 0
@@ -111,7 +140,7 @@ fi
 
 # Keep a copy of everything this setup is about to write over, so that the
 # change can be undone by hand.
-mkdir -p "$BACKUP_DIR/mods" "$BACKUP_DIR/layouts" "$BACKUP_DIR/themes"
+mkdir -p "$BACKUP_DIR/mods" "$BACKUP_DIR/layouts" "$BACKUP_DIR/themes" "$BACKUP_DIR/units"
 for file in keys.json settings.json; do
   [ -e "$APP_HOME/$file" ] && cp "$APP_HOME/$file" "$BACKUP_DIR/$file" || true
 done
@@ -155,6 +184,23 @@ say "installed: $APP_HOME/keys.json"
 cp "$WORKSPACE_DIR/settings.json" "$APP_HOME/settings.json"
 say "installed: $APP_HOME/settings.json"
 
+# The unit that starts Herdr with the machine, so the spaces and the
+# conversations are there when it comes back (ADR-0056).
+for unit in $(owned_units); do
+  mkdir -p "$UNIT_DIR"
+  [ -f "$UNIT_DIR/$unit" ] && cp "$UNIT_DIR/$unit" "$BACKUP_DIR/units/$unit" 2>/dev/null || true
+  cp "$UNITS_DIR/$unit" "$UNIT_DIR/$unit"
+  say "installed: $UNIT_DIR/$unit"
+done
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  for unit in $(owned_units); do
+    systemctl --user enable "$unit" >/dev/null 2>&1 \
+      && say "enabled: $unit (it starts with the session)" \
+      || say "could not enable $unit: run 'systemctl --user enable $unit' by hand"
+  done
+fi
+
 # Herdr's own check is the authority on whether a mod loads.
 if command -v herdr-app >/dev/null 2>&1; then
   for name in $(owned_mods); do
@@ -179,3 +225,6 @@ say ""
 say "Now show the layout:"
 say ""
 say "  herdr-app do layout.switch '{\"name\": \"herdr\"}'"
+say ""
+say "Herdr now starts with the session, so the spaces and the conversations"
+say "come back with the machine."

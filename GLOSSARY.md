@@ -211,3 +211,14 @@ command does when the pointer rests on it, and a click writes the command into
 the terminal in front without sending it, so what follows it can still be
 written.
 _Avoid_: help tab, command list, palette, launcher
+
+**Session Ledger**:
+The file where the conversations that are running are written down, so that they
+can be put back where they were after the machine is turned off and on. It is
+written while the agents run and read when they come back.
+_Avoid_: session map, state file, save file
+
+**Resumed Session**:
+A conversation put back into its terminal after the machine came back: the same
+conversation, continued where it was left, in the same folder.
+_Avoid_: restored session, recovered chat, reloaded tab
