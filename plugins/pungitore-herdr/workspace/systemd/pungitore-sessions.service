@@ -1,0 +1,28 @@
+# pungitore-sessions.service — Herdr, and the conversations that come back
+# with it (ADR-0056).
+#
+# The unit starts Herdr when the graphical session starts, so that the spaces,
+# the tabs and the conversations are there when the machine is turned on. The
+# core alone would keep the terminals alive, but nothing would show them, and
+# an agent that is not running cannot be resumed.
+#
+# Herdr is started through a login shell so that it inherits the person's
+# PATH: the terminals it opens have to find claude, git and the rest. When
+# Herdr is already running, this unit says so and stops: the app is one
+# window, and a second copy would only fight the first.
+
+[Unit]
+Description=Herdr, and the conversations that come back with it
+Documentation=https://herdr.dev
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash -lc 'pgrep -x herdr-app >/dev/null && { echo "Herdr is already running."; exit 0; }; exec %h/.local/bin/herdr-app'
+Restart=on-failure
+RestartSec=15
+Slice=app.slice
+
+[Install]
+WantedBy=graphical-session.target
