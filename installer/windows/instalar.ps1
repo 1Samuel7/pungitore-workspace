@@ -33,7 +33,10 @@ param(
     [switch]$Yes,
 
     # La carpeta donde vive el instalador (install-workflow.ps1 y compañía).
-    [string]$Payload
+    [string]$Payload,
+
+    # El PowerShell que hace la instalacion. Por defecto, el del sistema.
+    [string]$PowerShell
 )
 
 $ErrorActionPreference = 'Continue'
@@ -44,7 +47,7 @@ if (-not $Payload) { $Payload = (Get-Location).Path }
 
 # ------------------------------------------------------------------ the log
 
-$script:LogPath = Join-Path $env:TEMP ("pungitore-instalacion-{0}.log" -f (Get-Random))
+$script:LogPath = Join-Path ([System.IO.Path]::GetTempPath()) ("pungitore-instalacion-{0}.log" -f (Get-Random))
 $script:LogTail = New-Object System.Collections.Generic.List[string]
 
 function Say ($text) { Write-Host $text }
@@ -134,6 +137,20 @@ function Find-KeyFile {
 
 # --------------------------------------------------------------- the child
 
+function Find-PowerShell {
+    # The PowerShell that does the install. The one of the system is the
+    # usual answer; a machine with only PowerShell 7 has no powershell.exe,
+    # and that one works just as well.
+    if ($PowerShell) { return $PowerShell }
+    $system = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if ($env:SystemRoot -and (Test-Path -LiteralPath $system)) { return $system }
+    foreach ($name in @('pwsh', 'powershell')) {
+        $found = Get-Command $name -ErrorAction SilentlyContinue
+        if ($found) { return $found.Source }
+    }
+    return $null
+}
+
 function Start-Install ($apiKey, $logFile) {
     # The install runs in its own process so that a crash cannot take the
     # window with it, and so the window can read the log as it is written.
@@ -142,40 +159,34 @@ function Start-Install ($apiKey, $logFile) {
         throw "No se encuentra install-workflow.ps1 en $Payload"
     }
 
+    $shell = Find-PowerShell
+    if (-not $shell) { throw 'No se encuentra PowerShell en esta maquina' }
+
+    # The output of the install goes to the log file, which the window reads
+    # as it is written. Redirecting it from cmd is what keeps this simple:
+    # reading the events of the process would need a runspace that the
+    # thread of the event does not have.
+    $comspec = $env:ComSpec
+    if (-not $comspec) { $comspec = 'cmd.exe' }
+
     $start = New-Object System.Diagnostics.ProcessStartInfo
-    $start.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $start.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Yes' -f $script
+    $start.FileName = $comspec
+    $start.Arguments = '/c ""{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" -Yes > "{2}" 2>&1"' -f $shell, $script, $logFile
     $start.WorkingDirectory = $Payload
     $start.UseShellExecute = $false
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
     # The key travels in the environment, never in the command line, where
     # anyone could read it off the list of processes.
     $start.EnvironmentVariables['PUNGITORE_API_KEY'] = $apiKey
 
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $start
-    $process.EnableRaisingEvents = $true
     $process.Start() | Out-Null
-
-    $writer = New-Object System.IO.StreamWriter($logFile, $false, [System.Text.Encoding]::UTF8)
-    $writer.AutoFlush = $true
-    $process.add_OutputDataReceived({
-        param($sender, $e)
-        if ($e.Data -ne $null) { $writer.WriteLine($e.Data) }
-    })
-    $process.add_ErrorDataReceived({
-        param($sender, $e)
-        if ($e.Data -ne $null) { $writer.WriteLine($e.Data) }
-    })
-    $process.BeginOutputReadLine()
-    $process.BeginErrorReadLine()
     return $process
 }
 
 # --------------------------------------------------------------- the window
 
-function Show-Wizard ($apiKeyFromFile) {
+function New-WizardWindow ($apiKeyFromFile) {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
 
@@ -212,6 +223,7 @@ function Show-Wizard ($apiKeyFromFile) {
     $form.Controls.Add($groupKey)
 
     $radioFile = New-Object System.Windows.Forms.RadioButton
+    $adioFile.Name = 'radioFile'
     $radioFile.Text = 'Tengo el archivo de clave (pungitore-clave.json)'
     $radioFile.AutoSize = $true
     $radioFile.Location = New-Object System.Drawing.Point(14, 22)
@@ -219,23 +231,27 @@ function Show-Wizard ($apiKeyFromFile) {
     $groupKey.Controls.Add($radioFile)
 
     $textPath = New-Object System.Windows.Forms.TextBox
+    $extPath.Name = 'textPath'
     $textPath.Location = New-Object System.Drawing.Point(34, 48)
     $textPath.Size = New-Object System.Drawing.Size(560, 23)
     $groupKey.Controls.Add($textPath)
 
     $buttonBrowse = New-Object System.Windows.Forms.Button
+    $uttonBrowse.Name = 'buttonBrowse'
     $buttonBrowse.Text = 'Examinar...'
     $buttonBrowse.Location = New-Object System.Drawing.Point(602, 47)
     $buttonBrowse.Size = New-Object System.Drawing.Size(90, 25)
     $groupKey.Controls.Add($buttonBrowse)
 
     $radioType = New-Object System.Windows.Forms.RadioButton
+    $adioType.Name = 'radioType'
     $radioType.Text = 'Escribir la clave a mano'
     $radioType.AutoSize = $true
     $radioType.Location = New-Object System.Drawing.Point(14, 84)
     $groupKey.Controls.Add($radioType)
 
     $textKey = New-Object System.Windows.Forms.TextBox
+    $extKey.Name = 'textKey'
     $textKey.Location = New-Object System.Drawing.Point(150, 82)
     $textKey.Size = New-Object System.Drawing.Size(444, 23)
     $textKey.UseSystemPasswordChar = $true
@@ -250,6 +266,7 @@ function Show-Wizard ($apiKeyFromFile) {
     $form.Controls.Add($groupSteps)
 
     $checkSteps = New-Object System.Windows.Forms.CheckedListBox
+    $heckSteps.Name = 'checkSteps'
     $checkSteps.Location = New-Object System.Drawing.Point(12, 20)
     $checkSteps.Size = New-Object System.Drawing.Size(760, 88)
     $checkSteps.CheckOnClick = $false
@@ -265,6 +282,7 @@ function Show-Wizard ($apiKeyFromFile) {
     $form.Controls.Add($labelLog)
 
     $boxLog = New-Object System.Windows.Forms.RichTextBox
+    $oxLog.Name = 'boxLog'
     $boxLog.Location = New-Object System.Drawing.Point(18, 370)
     $boxLog.Size = New-Object System.Drawing.Size(784, 168)
     $boxLog.ReadOnly = $true
@@ -288,12 +306,14 @@ function Show-Wizard ($apiKeyFromFile) {
     $form.Controls.Add($labelState)
 
     $buttonInstall = New-Object System.Windows.Forms.Button
+    $uttonInstall.Name = 'buttonInstall'
     $buttonInstall.Text = 'Instalar'
     $buttonInstall.Size = New-Object System.Drawing.Size(120, 32)
     $buttonInstall.Location = New-Object System.Drawing.Point(574, 562)
     $form.Controls.Add($buttonInstall)
 
     $buttonClose = New-Object System.Windows.Forms.Button
+    $uttonClose.Name = 'buttonClose'
     $buttonClose.Text = 'Cerrar'
     $buttonClose.Size = New-Object System.Drawing.Size(120, 32)
     $buttonClose.Location = New-Object System.Drawing.Point(700, 562)
@@ -379,7 +399,8 @@ function Show-Wizard ($apiKeyFromFile) {
         $timer.Interval = 250
         $timer.Add_Tick({
             if (Test-Path -LiteralPath $script:LogPath) {
-                $content = Get-Content -LiteralPath $script:LogPath -Raw -ErrorAction SilentlyContinue
+                $content = $null
+                try { $content = Get-Content -LiteralPath $script:LogPath -Raw -ErrorAction Stop } catch { $content = $null }
                 if ($content -and $content.Length -gt $state.offset) {
                     $new = $content.Substring($state.offset)
                     $state.offset = $content.Length
@@ -436,10 +457,19 @@ function Show-Wizard ($apiKeyFromFile) {
         }
     })
 
+    return $form
+}
+
+function Show-Wizard ($apiKeyFromFile) {
+    $form = New-WizardWindow $apiKeyFromFile
     [void]$form.ShowDialog()
 }
 
 # ------------------------------------------------------------------- main
+
+# When the script is dot-sourced, only the functions are wanted: the test
+# builds the window with them.
+if ($MyInvocation.InvocationName -eq '.') { return }
 
 if ($Auto) {
     # The same work without a window, for the automatic tests.
