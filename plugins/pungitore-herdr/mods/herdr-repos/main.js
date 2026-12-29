@@ -162,7 +162,10 @@ export default class Repos extends View {
     // clicking first.
     this.search.focus();
     cx.timer.after(600, () => this.search.focus());
-    this.load(cx);
+    // The list is read in a task of its own: the read waits on a script, and
+    // a context that does not last that long would stop it half-way
+    // (ADR-0060).
+    cx.spawn(async (cx) => this.load(cx));
   }
 
   async load(cx) {
@@ -200,8 +203,9 @@ export default class Repos extends View {
     this.error = null;
     cx.notify();
     // The list is the person's own and it is the same on every machine: it
-    // is only asked again when this machine could not answer.
-    if (this.failure) this.load(cx);
+    // is only asked again when this machine could not answer. The read goes
+    // on in a task of its own (ADR-0060).
+    if (this.failure) cx.spawn(async (cx) => this.load(cx));
   }
 
   // The folders the open spaces of a machine sit in: a repository that is
@@ -356,7 +360,9 @@ export default class Repos extends View {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           if (dimmed) return;
-          action(cx);
+          // A task of its own: the folder picker waits for the person, and
+          // a click's context does not last that long (ADR-0060).
+          cx.spawn(async (cx) => action(cx));
         })
         .child(
           svg(`mods/workspace-chrome/${glyph}.svg`)
@@ -404,6 +410,8 @@ export default class Repos extends View {
           here ? "eliges la carpeta" : "solo en esta máquina",
           "folder-plus",
           async () => {
+            // The picker is a task of its own too: it waits for the person
+            // (ADR-0060).
             const folder = await pickFolder({ prompt: "Abrir" });
             // The person closed the picker: nothing is made.
             if (!folder) return;
@@ -455,7 +463,11 @@ export default class Repos extends View {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           if (busy) return;
-          action(cx);
+          // The work goes on in a task of its own. A click's context is
+          // good while the click lasts, and this work waits on a script:
+          // keeping that context would stop the work in the middle of it
+          // (ADR-0060).
+          cx.spawn(async (cx) => action(cx));
         })
         .child(cloning ? "Clonando…" : busy ? "Abriendo…" : label);
 

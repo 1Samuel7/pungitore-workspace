@@ -200,6 +200,10 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   space, with that machine's credentials, and it takes as long as the
   repository is big. The verb reads "Clonando…" while it runs, and the
   person can wait.
+- **Every wait goes on in a task of its own.** A click that waits on a script
+  hands the work to `cx.spawn`, and so does the reading of the list at
+  start-up: a click's context is good while the click lasts, and the work
+  behind the button outlives it (ADR-0060).
 
 **Done when:**
 
@@ -220,6 +224,8 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
 - *Abrir* on a repository this machine has a checkout of makes a space in that
   checkout — found by its remote, even when the folder is not named after the
   repository — and the space is named after the repository.
+- *Abrir* finishes: the button says "Abriendo…" while it works and the space
+  is there when it stops saying it (ADR-0060).
 - *Abrir* on a repository this machine does not have clones it into the
   Projects Root and makes the space there; the verb reads "Clonando…" while
   the clone runs.

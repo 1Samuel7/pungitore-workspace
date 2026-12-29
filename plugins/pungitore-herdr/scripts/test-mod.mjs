@@ -197,7 +197,7 @@ function element(label, initialId = null) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [], picked: [] };
+const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [], picked: [], spawns: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -1004,8 +1004,10 @@ try {
       calls.clipboard.push(String(text));
     },
     // The Herdr panel starts its reads with a spawn, and a click stops the
-    // click from carrying on to whatever is behind it.
+    // click from carrying on to whatever is behind it. The spawns are
+    // counted: work that waits has to go on in a task of its own (ADR-0060).
     spawn: (fn) => {
+      calls.spawns.push(String(fn).slice(0, 90));
       Promise.resolve(fn(cx));
       return {};
     },
@@ -2167,8 +2169,16 @@ try {
   const click = (row, session) => CLICKS[base + row * 2 + (session ? 1 : 0)];
 
   // The newest repository, and the one this machine has a checkout of.
+  // The work of the click goes on in a task of its own: a click's context
+  // does not last as long as the script takes (ADR-0060).
+  const spawnsBefore = calls.spawns.length;
   click(0, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the click goes on in a task of its own",
+    calls.spawns.length > spawnsBefore,
+    JSON.stringify(calls.spawns.slice(spawnsBefore)),
+  );
   check(
     "the space is made where the checkout is",
     calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/a-project"),
