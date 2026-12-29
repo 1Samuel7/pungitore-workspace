@@ -61,7 +61,7 @@ const STYLE_METHODS = [
   "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
   "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
   "content", "trigger", "open_delay", "close_delay", "anchor",
-  "items_start", "loop", "transition", "text_center", "overflow_hidden",
+  "items_start", "loop", "transition", "text_center", "overflow_hidden", "flex_grow",
   "on_window_mouse_move", "on_pinch",
 ];
 
@@ -197,7 +197,7 @@ function element(label, initialId = null) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [] };
+const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [], picked: [], spawns: [], timers: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -230,6 +230,10 @@ let desktopAway = false;
 // world where the space is not there yet — they put the spaces they need
 // there by hand — so the test says when the mock makes one.
 let makesSpaces = false;
+
+// The folder the system's picker gives back. The test sets it to null to see
+// what the picker does when the person closes the picker without choosing.
+let pickedFolder = "/home/u/picked";
 
 // The ids the mock gives the spaces it makes.
 let madeSpaces = 0;
@@ -416,22 +420,35 @@ let corePid = 4242;
 // its projects root, the checkout an open space stands in, the clone it would
 // make, or the folder that is taken by something else.
 //
+// The script is asked twice: `--find` only looks and says "missing" when the
+// repository is not here, and `--start` begins the clone and lets it go on.
+//
 // The mock machine holds a-project and pungitore-workspace in its projects
 // root; another-project is not there yet.
-function placeOutput(repo, options, folders = []) {
+function placeOutput(mode, repo, options, folders = []) {
   const name = String(repo ?? "").split("/").pop();
-  const root = options?.on ? "/home/u/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
+  const root = "/home/u/Downloads/PROJECTS";
+  const held = name === "a-project" || name === "pungitore-workspace";
+  if (mode === "--clone") return `folder\t${root}/${name}\n`;
+  // Where the repository will land, and how big it is on GitHub: the bar
+  // that follows the clone needs both.
+  if (mode === "--where") return `where\t${root}/${name}\t4194304\n`;
+  if (String(name).toLowerCase() === "a-third-project") return `taken\t${root}/${name}\n`;
   // The projects root comes first: it is the one the repository belongs to.
   if (name === "a-project") return `folder\t${root}/a-project\n`;
   if (name === "pungitore-workspace") return `folder\t${root}/PungitoreWorkspace\n`;
-  if (String(name).toLowerCase() === "a-third-project") return `taken\t${root}/${name}\n`;
   // It is not in the projects root: an open space that stands in the
   // checkout is the checkout.
   for (const f of folders) {
     if (f.endsWith(`/${name}`) || f.includes(`/${name}/`)) return `folder\t${f}\n`;
   }
-  return `folder\t${root}/${name}\n`;
+  // It is nowhere: it has to be cloned.
+  return "missing\n";
 }
+
+// The clones that are running on the mock machine: how much each one has
+// written so far.
+const cloneBytes = new Map();
 
 const mockHerdr = {
   spaces: () => spaces,
@@ -474,6 +491,12 @@ const mockHerdr = {
   checking: () => isChecking,
   home: () => "/home/u",
   appHome: () => "/home/u/.config/herdr-app",
+  // The system's own folder picker. It opens the folders of this computer
+  // only, and the person can close it without choosing anything.
+  pickFolder: async (options) => {
+    calls.picked.push(options ?? null);
+    return pickedFolder;
+  },
   readTextFile: async (path, options) => {
     calls.read.push(path);
     calls.readOn.push(options?.on ?? null);
@@ -575,6 +598,14 @@ const mockHerdr = {
       }
       return { code: 0, stdout: content, stderr: "" };
     }
+    if (command === "du") {
+      // How much a clone has written so far.
+      const path = (args ?? [])[1];
+      const target = String(path).replace(/\/.git$/, "");
+      const bytes = cloneBytes.get(target);
+      if (bytes === undefined) return { code: 1, stdout: "", stderr: `du: cannot access '${path}'` };
+      return { code: 0, stdout: `${bytes}\t${path}\n`, stderr: "" };
+    }
     if (command === "grep") {
       // The Learning Loop publishes one marker per staging file.
       return {
@@ -608,9 +639,13 @@ const mockHerdr = {
       // The shared script that says where a repository is. The sandbox
       // script, run by its text, is the other one.
       if ((args ?? []).some((a) => String(a).includes("place.sh"))) {
-        const folders = (args ?? []).slice(2).filter((a) => String(a).startsWith("/"));
+        // bash <path> <mode> <repo> [folder ...]
+        const mode = args?.[1];
+        const folders = (args ?? []).slice(3).filter((a) => String(a).startsWith("/"));
         if (placeFails) return { code: 0, stdout: `error\t${placeFails}\n`, stderr: "" };
-        return { code: 0, stdout: placeOutput(args?.[1], options, folders), stderr: "" };
+        // A clone takes time: the bar has to be seen while it runs.
+        if (mode === "--clone") await new Promise((resolve) => setTimeout(resolve, 120));
+        return { code: 0, stdout: placeOutput(mode, args?.[2], options, folders), stderr: "" };
       }
       // The sandbox script, run by its text: the flags it prints are the
       // ones the session runs with.
@@ -623,9 +658,13 @@ const mockHerdr = {
     if (command === "sh") {
       // The same script on another machine: its own home, its own projects.
       if ((args ?? []).some((a) => String(a).includes("place.sh"))) {
-        const folders = (args ?? []).slice(4).filter((a) => String(a).startsWith("/"));
+        // sh -c <the loop> sh <mode> <repo> [folder ...]
+        const mode = args?.[3];
+        const folders = (args ?? []).slice(5).filter((a) => String(a).startsWith("/"));
         if (placeFails) return { code: 0, stdout: `error\t${placeFails}\n`, stderr: "" };
-        return { code: 0, stdout: placeOutput(args?.[3], options, folders), stderr: "" };
+        // A clone takes time: the bar has to be seen while it runs.
+        if (mode === "--clone") await new Promise((resolve) => setTimeout(resolve, 120));
+        return { code: 0, stdout: placeOutput(mode, args?.[4], options, folders), stderr: "" };
       }
       return { code: 0, stdout: "", stderr: "" };
     }
@@ -658,27 +697,6 @@ const mockHerdr = {
         return { code: 1, stdout: "", stderr: "To get started with GitHub CLI, please run: gh auth login" };
       }
       return { code: 0, stdout: GH_LIST, stderr: "" };
-    }
-    if (command === "sh") {
-      // The scan of the projects root: the root, every checkout with its
-      // remote, and whether the folder a repository would land in is taken.
-      // The mock machine holds two of the three repositories of the list, and
-      // one of them in a folder that is not named after it.
-      const script = String(args?.[1] ?? "");
-      const asked = /\[\s*-e\s*"\$root\/([A-Za-z0-9._-]+)"\s*\]/.exec(script)?.[1] ?? "";
-      // Another machine has another home, and its own projects.
-      const away = options?.on ? "/home/u/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
-      const lines = [`root\t${away}`];
-      if (asked === "a-project") {
-        lines.push(`repo\t${away}/a-project\thttps://github.com/1Samuel7/a-project.git`);
-      }
-      if (asked === "pungitore-workspace") {
-        lines.push(`repo\t${away}/PungitoreWorkspace\thttps://github.com/1Samuel7/pungitore-workspace.git`);
-      }
-      if (asked.toLowerCase() === "investme") {
-        lines.push(`taken\t${away}/${asked}`);
-      }
-      return { code: 0, stdout: lines.join("\n") + "\n", stderr: "" };
     }
     return { code: 1, stdout: "", stderr: "no such file" };
   },
@@ -991,7 +1009,13 @@ try {
 
   const cx = {
     timer: {
-      every: () => ({}),
+      // The timers are not run by themselves: the test drives them, so a
+      // poll that waits for a clone does not keep the suite alive.
+      every: (ms, handler) => {
+        const timer = { ms, handler, cancelled: false, cancel() { this.cancelled = true; } };
+        calls.timers.push(timer);
+        return timer;
+      },
       // The handler has to run, or the panel's fast path never fires. The
       // wait is shortened: a mod that leaves a second and a half for its art
       // to load is not worth a second and a half of the suite.
@@ -1005,8 +1029,10 @@ try {
       calls.clipboard.push(String(text));
     },
     // The Herdr panel starts its reads with a spawn, and a click stops the
-    // click from carrying on to whatever is behind it.
+    // click from carrying on to whatever is behind it. The spawns are
+    // counted: work that waits has to go on in a task of its own (ADR-0060).
     spawn: (fn) => {
+      calls.spawns.push(String(fn).slice(0, 90));
       Promise.resolve(fn(cx));
       return {};
     },
@@ -1959,6 +1985,11 @@ try {
   check("the menu renders without throwing", !menuError, menuError ? String(menuError.message) : "");
   check("the menu offers an empty space", menuShown.includes("Espacio vacío"), menuShown.join(" | "));
   check(
+    "the menu offers a space in a folder",
+    menuShown.some((s) => s.includes("Espacio en carpeta")),
+    menuShown.join(" | "),
+  );
+  check(
     "the menu offers the repositories",
     menuShown.some((s) => s.includes("Desde GitHub")),
     menuShown.join(" | "),
@@ -1969,19 +2000,47 @@ try {
     JSON.stringify(calls.exec.filter((c) => c.command === "gh").map((c) => c.args)),
   );
 
-  // The empty space is what the plus does today: a new space, on the machine
-  // that was asked for.
+  // The empty space is born in the home of the machine that was asked for:
+  // the other machine's own home, which is where its terminals start when no
+  // folder is said.
   const emptyClick = CLICKS[menuClicks];
   emptyClick({}, cx);
   check(
-    "the empty space is a new space",
+    "the empty space is a new space on that machine",
     calls.run.some((c) => c.name === "space.new" && c.args.machine === "desktop"),
     JSON.stringify(calls.run),
   );
+  check(
+    "the empty space of another machine has no folder of this one",
+    !calls.run.some((c) => c.name === "space.new" && c.args.machine === "desktop" && c.args.folder),
+    JSON.stringify(calls.run),
+  );
 
-  // The repositories are the other verb: the dialog, with the machine the
+  // The folder: the system's own picker, and a space in what it gives back.
+  // It opens the folders of this computer only, so on another machine the
+  // row says so and does nothing.
+  check(
+    "the folder is not offered for another machine",
+    menuShown.some((s) => s.includes("solo en esta máquina")),
+    menuShown.join(" | "),
+  );
+  const madeBefore = calls.run.filter((c) => c.name === "space.new").length;
+  CLICKS[menuClicks + 1]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the picker is not opened for another machine",
+    calls.picked.length === 0,
+    JSON.stringify(calls.picked),
+  );
+  check(
+    "and no space is made",
+    calls.run.filter((c) => c.name === "space.new").length === madeBefore,
+    JSON.stringify(calls.run),
+  );
+
+  // The repositories are the third verb: the dialog, with the machine the
   // menu was opened for.
-  const reposClick = CLICKS[menuClicks + 1];
+  const reposClick = CLICKS[menuClicks + 2];
   reposClick({}, cx);
   const pickerDialog = calls.overlays[calls.overlays.length - 1];
   check("the repositories open a dialog", !!pickerDialog && pickerDialog.mod === "herdr-repos", JSON.stringify(calls.overlays));
@@ -1991,8 +2050,8 @@ try {
     JSON.stringify(pickerDialog && pickerDialog.props),
   );
 
-  // The header's plus says no machine at all: the space is born where the
-  // work is happening, as it did before the picker.
+  // The header's plus says no machine at all: the space is born on the
+  // machine in front, in its home.
   overlayProps = { mode: "menu", overlay: "ov3b" };
   const headerClicks = CLICKS.length;
   const header = new Repos({});
@@ -2000,10 +2059,48 @@ try {
   header.render(cx);
   CLICKS[headerClicks]({}, cx);
   check(
-    "the header's plus makes the space where the work is",
-    calls.run.some((c) => c.name === "space.new" && !("machine" in c.args)),
+    "the header's plus makes the space in the home of this computer",
+    calls.run.some(
+      (c) => c.name === "space.new" && c.args.machine === "" && c.args.folder === "/home/u",
+    ),
     JSON.stringify(calls.run),
   );
+
+  // On this computer the picker opens, and the space is made in the folder
+  // the person chose.
+  overlayProps = { mode: "menu", machine: null, overlay: "ov3c" };
+  const hereClicks = CLICKS.length;
+  const here = new Repos({});
+  here.init(undefined, cx);
+  here.render(cx);
+  const hereShown = TEXT.slice(TEXT.length - 1);
+  check(
+    "on this computer the folder is offered",
+    !hereShown.some((s) => s.includes("solo en esta máquina")),
+    hereShown.join(" | "),
+  );
+  CLICKS[hereClicks + 1]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check("the system's picker is opened", calls.picked.length === 1, JSON.stringify(calls.picked));
+  check(
+    "the space is made in the folder the person chose",
+    calls.run.some(
+      (c) => c.name === "space.new" && c.args.folder === "/home/u/picked" && c.args.machine === "",
+    ),
+    JSON.stringify(calls.run),
+  );
+
+  // A picker the person closes makes nothing.
+  const closedBefore = calls.run.filter((c) => c.name === "space.new").length;
+  pickedFolder = null;
+  CLICKS[hereClicks + 1]({}, cx);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "a picker the person closes makes nothing",
+    calls.run.filter((c) => c.name === "space.new").length === closedBefore,
+    JSON.stringify(calls.run),
+  );
+  pickedFolder = "/home/u/picked";
 
   // The list itself.
   overlayProps = { mode: "list", machine: null, overlay: "ov4" };
@@ -2097,8 +2194,16 @@ try {
   const click = (row, session) => CLICKS[base + row * 2 + (session ? 1 : 0)];
 
   // The newest repository, and the one this machine has a checkout of.
+  // The work of the click goes on in a task of its own: a click's context
+  // does not last as long as the script takes (ADR-0060).
+  const spawnsBefore = calls.spawns.length;
   click(0, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
+  check(
+    "the click goes on in a task of its own",
+    calls.spawns.length > spawnsBefore,
+    JSON.stringify(calls.spawns.slice(spawnsBefore)),
+  );
   check(
     "the space is made where the checkout is",
     calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/a-project"),
@@ -2111,10 +2216,20 @@ try {
   );
   check(
     "the script is not asked to clone what is already there",
-    !calls.run.some((c) => c.name === "space.new" && c.args.folder && !c.args.folder.includes("a-project")),
+    !calls.run.some(
+      (c) =>
+        c.name === "space.new" &&
+        c.args.name === "a-project" &&
+        c.args.folder &&
+        !c.args.folder.includes("a-project"),
+    ),
     JSON.stringify(calls.run),
   );
-  check("the dialog closes once the space is made", calls.closed.includes("ov6"), JSON.stringify(calls.closed));
+  check(
+    "the dialog stays open and says what it did",
+    !calls.closed.includes("ov6"),
+    JSON.stringify(calls.closed),
+  );
 
   // The second repository is not on this machine: it is cloned there.
   click(1, false)({}, cx);
@@ -2126,12 +2241,73 @@ try {
     ),
     JSON.stringify(calls.exec.map((c) => [c.command, c.args])),
   );
+  // The clone goes on without the dialog: the row says so, and a bar
+  // follows it (ADR-0061).
+  const cloningBefore = TEXT.length;
+  opener.render(cx);
+  const cloning = TEXT.slice(cloningBefore);
+  check(
+    "the row says it is cloning",
+    cloning.some((s) => s.includes("Clonando")),
+    cloning.join(" | ").slice(0, 200),
+  );
+  const poll = calls.timers[calls.timers.length - 1];
+  check("the clone is watched", typeof poll?.handler === "function", JSON.stringify(calls.timers.length));
+  // The clone is running: the bar says how far it has come.
+  cloneBytes.set("/home/u/Downloads/PROJECTS/another-project", 2097152);
+  await poll.handler(cx);
+  const barBefore = TEXT.length;
+  opener.render(cx);
+  const bar = TEXT.slice(barBefore);
+  check("the bar says how far the clone has come", bar.some((s) => s.includes("50%")), bar.join(" | ").slice(0, 200));
+  check(
+    "no space is made while the clone runs",
+    !calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/another-project"),
+    JSON.stringify(calls.run),
+  );
+  // The clone is over: the space is made where it landed.
+  await new Promise((resolve) => setTimeout(resolve, 200));
   check(
     "the space points at the clone",
     calls.run.some(
       (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/another-project",
     ),
     JSON.stringify(calls.run),
+  );
+
+  // The script is asked twice for a repository that is not here: first to
+  // look for it, then to start the clone. A repository that is here is only
+  // looked for (ADR-0059).
+  const asked = calls.exec
+    .filter((c) => (c.args ?? []).some((a) => String(a).includes("place.sh")))
+    .map((c) => c.args);
+  check(
+    "a repository that is not here is looked for and then cloned",
+    asked.some((a) => a.includes("--find") && a.includes("1Samuel7/another-project")) &&
+      asked.some((a) => a.includes("--where") && a.includes("1Samuel7/another-project")) &&
+      asked.some((a) => a.includes("--clone") && a.includes("1Samuel7/another-project")),
+    JSON.stringify(asked),
+  );
+  check(
+    "a repository that is here is only looked for",
+    !asked.some((a) => a.includes("--clone") && a.includes("1Samuel7/a-project")),
+    JSON.stringify(asked),
+  );
+
+  // The dialog says what it did, and stays open: the space may be on the
+  // other machine, where the person is not looking (ADR-0061).
+  const doneBefore = TEXT.length;
+  opener.render(cx);
+  const said = TEXT.slice(doneBefore);
+  check(
+    "the dialog says what it did",
+    said.some((s) => s.includes("Listo") && s.includes("another-project")),
+    said.join(" | ").slice(0, 200),
+  );
+  check(
+    "the dialog does not close by itself",
+    !calls.closed.includes("ov6"),
+    JSON.stringify(calls.closed),
   );
 
   // The second verb: the space is born with a session in it.

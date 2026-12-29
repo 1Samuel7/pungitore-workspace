@@ -187,6 +187,12 @@ born of a repository; a space that was born of one is opened again, never
 cloned twice.
 _Avoid_: panel, repo browser, repository list
 
+**Space Menu**:
+The popup the sidebar's plus opens, where a space is born: empty, in a folder
+the person picks, or of a repository of their own. The empty space is born in
+the home of the machine the menu was opened for.
+_Avoid_: popup, plus menu, new space dialog
+
 **Projects Root**:
 The folder under a machine's home where the person's projects live —
 `~/Downloads/PROJECTS` by default — and where a repository the Repository
