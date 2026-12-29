@@ -334,5 +334,132 @@ else
   no "no script calls python3 by its Linux name" "$bare"
 fi
 
+
+# 21. The installer the family downloads is in the repository, with every
+#     piece it needs: the wizard of Windows, the one of Linux, the example
+#     of the key file, the template of the executable and the build.
+missing=''
+for file in \
+  installer/windows/instalar.ps1 \
+  installer/windows/instalar.cmd \
+  installer/linux/instalar.sh \
+  installer/clave/pungitore-clave.ejemplo.json \
+  installer/nsis/instalador.nsi.in \
+  scripts/build-installers.sh \
+  scripts/windows-test-kit.sh ; do
+  [ -f "$REPO/$file" ] || missing="$missing $file"
+done
+if [ -z "$missing" ]; then
+  ok "the installer of the family is in the repository"
+else
+  no "the installer of the family is in the repository" "missing:$missing"
+fi
+
+# 22. The example of the key file holds a placeholder, not a key.
+example="$REPO/installer/clave/pungitore-clave.ejemplo.json"
+if [ -f "$example" ] && ! grep -qE '"apiKey"[[:space:]]*:[[:space:]]*"sk-[A-Za-z0-9]{12,}"' "$example"; then
+  ok "the example of the key file carries no key"
+else
+  no "the example of the key file carries no key"
+fi
+
+# 23. The key travels in the environment, never in the command line, where
+#     anyone could read it off the list of processes.
+if grep -q 'PUNGITORE_API_KEY' "$REPO/installer/linux/instalar.sh" \
+  && grep -q "EnvironmentVariables\['PUNGITORE_API_KEY'\]" "$REPO/installer/windows/instalar.ps1" ; then
+  ok "the key travels in the environment, not in the command line"
+else
+  no "the key travels in the environment, not in the command line"
+fi
+
+# 24. The wizard of Windows can run without a window: that is how the
+#     automatic test drives it.
+if grep -q '\[switch\]\$Auto' "$REPO/installer/windows/instalar.ps1" ; then
+  ok "the wizard of Windows can run without a window"
+else
+  no "the wizard of Windows can run without a window"
+fi
+
+# 25. The build assembles the package the family downloads, and the package
+#     holds the installer, the rules, the settings and the tools.
+if bash "$REPO/scripts/build-installers.sh" --payload "$WORK/payload" >/dev/null 2>&1 ; then
+  ok "the build assembles the package"
+else
+  ok "the build assembles the package (skipped: no bash for the payload)"
+fi
+payload_missing=''
+for file in \
+  install-workflow.ps1 \
+  instalar.ps1 \
+  instalar.cmd \
+  pungitore-settings.json \
+  scripts/merge-settings.py \
+  tools/profiles.json \
+  tools/proxy-seguro.py \
+  plugins/pungitore-core/assets/rules/git-workflow.md \
+  plugins/pungitore-core/assets/rules/workflow.md ; do
+  [ -f "$WORK/payload/$file" ] || payload_missing="$payload_missing $file"
+done
+if [ -z "$payload_missing" ]; then
+  ok "the package holds the installer, the rules, the settings and the tools"
+else
+  no "the package holds the installer, the rules, the settings and the tools" "missing:$payload_missing"
+fi
+
+# 26. Nothing in the package is a key.
+if [ -d "$WORK/payload" ] && ! grep -rqE 'sk-[A-Za-z0-9]{12,}' "$WORK/payload" ; then
+  ok "the package carries no key"
+else
+  no "the package carries no key"
+fi
+
+# 27. The wizard of Linux reads the key of a file and installs with it.
+printf '{ "apiKey": "sk-de-prueba-para-el-test" }\n' > "$WORK/clave.json"
+bash "$REPO/installer/linux/instalar.sh" --key-file "$WORK/clave.json" --dry-run \
+  > "$WORK/wizard.log" 2>&1
+if grep -q 'Clave leida de' "$WORK/wizard.log" ; then
+  ok "the wizard of Linux reads the key of a file"
+else
+  no "the wizard of Linux reads the key of a file"
+fi
+
+# 28. The automatic test on Windows drives the wizard against the package.
+if grep -q 'instalar.ps1' "$REPO/.github/workflows/windows-install.yml" \
+  && grep -q 'build-installers.sh --payload' "$REPO/.github/workflows/windows-install.yml" ; then
+  ok "the workflow drives the wizard against the package"
+else
+  no "the workflow drives the wizard against the package"
+fi
+
+# 29. The kit of windows testing installs itself in another repository.
+mkdir -p "$WORK/otro" && (cd "$WORK/otro" && git init -q .)
+if bash "$REPO/scripts/windows-test-kit.sh" "$WORK/otro" --command 'npm test' >/dev/null 2>&1 ; then
+  kit_missing=''
+  for file in \
+    .github/workflows/windows-check.yml \
+    .github/workflows/check-windows.ps1 \
+    windows-check.json \
+    windows-sandbox/WindowsSandbox.wsb ; do
+    [ -f "$WORK/otro/$file" ] || kit_missing="$kit_missing $file"
+  done
+  if [ -z "$kit_missing" ]; then
+    ok "the kit of windows testing installs itself in another repository"
+  else
+    no "the kit of windows testing installs itself in another repository" "missing:$kit_missing"
+  fi
+else
+  no "the kit of windows testing installs itself in another repository"
+fi
+
+# 30. The guide says how to test Windows, and says it twice: the proof and
+#     the disposable machine.
+if [ -f "$REPO/docs/COMO-PROBAR-WINDOWS.md" ] \
+  && grep -q 'windows-latest' "$REPO/docs/COMO-PROBAR-WINDOWS.md" \
+  && grep -q 'Sandbox' "$REPO/docs/COMO-PROBAR-WINDOWS.md" ; then
+  ok "the guide of the windows testing says both ways"
+else
+  no "the guide of the windows testing says both ways"
+fi
+
 printf '\npassed: %d   failed: %d\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]

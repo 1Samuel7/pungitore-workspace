@@ -53,6 +53,15 @@ anything here.
   settings and the proxy. `install-workflow.ps1` is the same thing for
   Windows, and `INSTALAR.md` is the guide, in Spanish, with a section for
   each system.
+- **The family does not use a terminal.** `installer/` holds the wizard that
+  guides the install: a window that asks for the key — the file that travels
+  on the pendrive — and shows the steps while they happen. The wizard calls
+  the Bootstrap, it does not install anything itself.
+- `scripts/build-installers.sh` builds what the family downloads: a Windows
+  executable (NSIS), a zip for the machines where the antivirus says no, and
+  a Linux archive. The tag `v*` publishes them in the release; the file
+  names carry no version so the link `releases/latest/download/...` keeps
+  working. The key is asked for at install time and is in no package.
 - **The Windows path is checked by a workflow, not by reading the script.**
   `.github/workflows/windows-install.yml` runs the real installer on a real
   Windows on every push, and `.github/workflows/check-windows.ps1` says what

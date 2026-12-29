@@ -48,6 +48,19 @@ jobs:
         shell: pwsh
         run: ./install-workflow.ps1 -Key $env:PUNGITORE_TEST_KEY -Yes
 
+      - name: The wizard, the way the family gets it
+        shell: pwsh
+        run: |
+          # The package is assembled the same way the release does it, and
+          # the wizard is run against it: this is the path a person walks
+          # when they double click the installer.
+          bash ./scripts/build-installers.sh --payload "$env:RUNNER_TEMP\payload"
+          $keyFile = Join-Path $env:RUNNER_TEMP 'pungitore-clave.json'
+          '{ "apiKey": "' + $env:PUNGITORE_TEST_KEY + '" }' | Out-File -FilePath $keyFile -Encoding utf8
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer/windows/instalar.ps1 `
+            -Auto -KeyFile $keyFile -Payload "$env:RUNNER_TEMP\payload"
+          if ($LASTEXITCODE -ne 0) { throw "the wizard failed with $LASTEXITCODE" }
+
       - name: What the machine ended up with
         shell: pwsh
         run: ./.github/workflows/check-windows.ps1

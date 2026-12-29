@@ -42,6 +42,15 @@ not use git: a five-minute path from nothing installed to a working
 session — one for Linux and one for Windows — and then the long version,
 with what each step does and what to do when it fails.
 
+**And there is a way with no terminal at all.** The release carries a
+Windows executable and a Linux archive: double click, and a window asks for
+the key — the file that travels on the pendrive, or the key written by
+hand — shows the list of what is being installed and lets the install be
+seen while it happens. It is the same installer underneath: the wizard
+calls `install-workflow.ps1`, and the automatic test drives that same
+wizard on a real Windows. The key is asked for at install time and is not
+in the executable, in the archive or in this repository (ADR-0057).
+
 Windows needs Git for Windows: the four Hard Rules are bash scripts, and
 without Git Bash a machine has no rules at all. The installer puts it there
 and says so when it cannot (ADR-0051).

@@ -241,3 +241,17 @@ The moment a session opens and the workflow asks the repository whether it has
 something newer than what is installed. It is throttled, it is silent when
 there is nothing to say, and it installs what is behind on its own.
 _Avoid_: auto-update, sync, refresh
+
+**Wizard**:
+The window that guides someone who does not live in a terminal through the
+install: it asks for the key, shows what is going to be installed, and lets
+the install be seen while it happens. It is a way to call the Bootstrap, not
+another installer.
+_Avoid_: setup wizard, installer GUI, first-run assistant
+
+**Key File**:
+The file that carries the key of the plan from one person to another — on a
+pendrive, or by any other means — so that the key is never typed into a
+window that could keep it. A JSON file with the key in `apiKey`, or a text
+file with the key on the first line.
+_Avoid_: secret file, credential file, keyring export

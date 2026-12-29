@@ -1,0 +1,4 @@
+{
+  "note": "El archivo de clave. Copia este archivo, ponle tu clave en apiKey y renombralo a pungitore-clave.json. Este archivo es un ejemplo: la clave de verdad no va en ningun repositorio.",
+  "apiKey": "sk-aqui-va-la-clave-del-plan"
+}
