@@ -27,7 +27,11 @@ $Repo        = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Pa
 $ConfigDir   = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 $RulesDir    = Join-Path $ConfigDir 'rules'
 $Marketplace = 'pungitore-workspace'
-$FakeKey     = 'sk-windows-test-not-a-real-key'
+$FakeKey     = $env:PUNGITORE_TEST_KEY
+if (-not $FakeKey) {
+    Write-Host '  FAIL no hay clave de prueba en el entorno' -ForegroundColor Red
+    exit 1
+}
 
 $failed = 0
 
@@ -40,9 +44,16 @@ function Check ($condition, $text) {
 }
 
 Head 'Claude Code'
-$claude = Get-Command claude -ErrorAction SilentlyContinue
+$claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
+$claude = if ($claudeCommand) { $claudeCommand.Source } else { $null }
+if (-not $claude) {
+    # The installer put it on the PATH of the person; this process was
+    # started before that, so it looks where the installer puts it.
+    $native = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+    if (Test-Path $native) { $claude = $native }
+}
 Check $claude 'claude esta instalado'
-if ($claude) { Write-Host "       $($claude.Source)" }
+if ($claude) { Write-Host "       $claude" }
 
 Head 'Los plugins'
 $list = & claude plugin list --json 2>$null | Out-String
@@ -92,7 +103,7 @@ if (Test-Path $profilesPath) {
 
 Head 'El lanzador de modelos'
 if ($claude) {
-    $launcher = Join-Path (Split-Path -Parent $claude.Source) 'cc.cmd'
+    $launcher = Join-Path (Split-Path -Parent $claude) 'cc.cmd'
     Check (Test-Path $launcher) 'cc.cmd esta junto a claude'
 } else {
     No 'no se puede mirar el lanzador sin claude'

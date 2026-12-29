@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # A key that is not a key, made out of the run itself: it is not written
+  # in the repository, so looking for it in the repository means something.
+  PUNGITORE_TEST_KEY: sk-windows-${{ github.run_id }}-${{ github.run_attempt }}
+
 jobs:
   install:
     name: install and check, on windows-latest
@@ -41,7 +46,7 @@ jobs:
 
       - name: The Bootstrap, with a key that is not a key
         shell: pwsh
-        run: ./install-workflow.ps1 -Key sk-windows-test-not-a-real-key -Yes
+        run: ./install-workflow.ps1 -Key $env:PUNGITORE_TEST_KEY -Yes
 
       - name: What the machine ended up with
         shell: pwsh

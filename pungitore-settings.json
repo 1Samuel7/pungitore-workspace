@@ -18,16 +18,12 @@
       "autoCompactWindow": 500000
     },
     "MiniMax-M3.1-Flash": {
-      "autoCompactWindow": 300000
+      "autoCompactWindow": 300000,
+      "effortLevel": "medium"
     },
     "DeepSeek-Flash": {
-      "autoCompactWindow": 900000
-    },
-    "deepseek-flash": {
+      "autoCompactWindow": 900000,
       "effortLevel": "high"
-    },
-    "minimax-m3.1-flash": {
-      "effortLevel": "medium"
     }
   },
   "autoCompactWindow": 300000,
