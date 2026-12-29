@@ -35,9 +35,12 @@ powershell -ExecutionPolicy Bypass -File .\install-workflow.ps1
 ```
 
 It installs the plugins, the global rules, the model profiles, the `cc`
-launcher, the settings and the local proxy. The step-by-step guide, written
-for someone who does not use git, is **[INSTALAR.md](INSTALAR.md)** (in
-Spanish), with a section for each system.
+launcher, the settings and the local proxy.
+
+**[INSTALAR.md](INSTALAR.md)** is the guide, in Spanish, for someone who does
+not use git: a five-minute path from nothing installed to a working
+session — one for Linux and one for Windows — and then the long version,
+with what each step does and what to do when it fails.
 
 Windows needs Git for Windows: the four Hard Rules are bash scripts, and
 without Git Bash a machine has no rules at all. The installer puts it there

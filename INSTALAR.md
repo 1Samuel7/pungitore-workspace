@@ -16,6 +16,118 @@ los bloques de abajo, queda.
 
 ---
 
+# De cero, en cinco minutos
+
+Esto es el camino corto, desde que no hay nada instalado hasta que Claude
+Code está funcionando. Si algo falla, al final de la página está la guía
+larga, con la explicación de cada paso.
+
+## Linux
+
+**Paso 1 — descargar Claude Code.** Abre una terminal (en Fedora: *Terminal*;
+en Ubuntu: *Terminal*) y pega:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Tarda un minuto. Comprueba que está:
+
+```bash
+claude --version
+```
+
+**Paso 2 — descargar el workflow.** En la misma terminal:
+
+```bash
+git clone https://github.com/1Samuel7/pungitore-workspace.git ~/pungitore-workspace
+cd ~/pungitore-workspace
+```
+
+**Paso 3 — instalarlo.** El script va diciendo lo que hace. Te va a pedir
+**la clave del plan** (la tiene Marcos). Es la única cosa que te pide, y
+se queda en tu ordenador: no se escribe en el repositorio ni se comparte
+con nadie.
+
+```bash
+./install-workflow.sh
+```
+
+**Paso 4 — abrir una sesión.** En la carpeta donde tengas tus proyectos:
+
+```bash
+claude
+```
+
+Y dentro, para saber dónde estás:
+
+```
+/pungitore-core:start
+```
+
+Ya está. El workflow se actualiza solo al abrir una sesión.
+
+---
+
+## Windows
+
+**Paso 1 — descargar Claude Code.** Abre **PowerShell** (búscalo en el menú
+de inicio) y pega:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+Comprueba que está:
+
+```powershell
+claude --version
+```
+
+**Paso 2 — descargar el workflow.** En la misma PowerShell:
+
+```powershell
+git clone https://github.com/1Samuel7/pungitore-workspace.git $HOME\pungitore-workspace
+cd $HOME\pungitore-workspace
+```
+
+**Paso 3 — instalarlo.** El script instala lo que falte (Node.js, Python y
+Git para Windows, que trae el bash que necesitan las reglas) y te pide
+**la clave del plan**. Es la única cosa que te pide, y se queda en tu
+ordenador: no se escribe en el repositorio ni se comparte con nadie.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-workflow.ps1
+```
+
+**Paso 4 — abrir una sesión.** En la carpeta donde tengas tus proyectos:
+
+```powershell
+claude
+```
+
+Y dentro, para saber dónde estás:
+
+```
+/pungitore-core:start
+```
+
+Ya está. El workflow se actualiza solo al abrir una sesión.
+
+---
+
+## Si un paso falla
+
+| Lo que ves | Qué hacer |
+|---|---|
+| `curl: command not found` | En Fedora: `sudo dnf install curl`. En Ubuntu: `sudo apt install curl`. |
+| `git: command not found` | Fedora: `sudo dnf install git`. Ubuntu: `sudo apt install git`. |
+| `claude: command not found` | Cierra la terminal y ábrela otra. |
+| `fatal: could not read Username` | El repositorio es público: esto es otra cosa. Escríbele a Marcos. |
+| `La clave del plan` (Linux) o `Clave` (Windows) | Es lo único que te pide. La clave la tiene Marcos. |
+
+---
+
 # Linux
 
 ## 1. Instalar Claude Code
