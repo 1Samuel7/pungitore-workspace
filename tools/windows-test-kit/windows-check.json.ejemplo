@@ -1,0 +1,9 @@
+{
+  "note": "Lo que la maquina deberia tener cuando el comando de Windows termine. El verificador sale con 1 en cuanto una comprobacion falla.",
+  "commands": [
+    "node --version",
+    "python --version"
+  ],
+  "paths": [],
+  "contains": []
+}

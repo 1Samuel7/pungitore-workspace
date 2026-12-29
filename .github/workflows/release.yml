@@ -1,0 +1,42 @@
+name: the release
+
+# The installers the family downloads are built here and attached to the
+# release, so what they get is always the same as what the repository holds.
+#
+# The tag is the door: a tag named v* builds the installers and puts them
+# in the release of that tag. The file names carry no version, so the
+# link "releases/latest/download/pungitore-instalador.exe" keeps working
+# from one release to the next.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: the installers, and the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: The repository
+        uses: actions/checkout@v4
+
+      - name: The installers
+        run: ./scripts/build-installers.sh
+
+      - name: The release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          files="dist/pungitore-instalador.exe dist/pungitore-instalador-windows.zip dist/pungitore-instalador-linux.tar.gz"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber $files
+          else
+            gh release create "$TAG" --title "Pungitore $TAG" --notes "Los instaladores del workflow: un ejecutable para Windows, un zip por si el antivirus dice que no, y uno para Linux y macOS. La clave se pide al instalar." $files
+          fi

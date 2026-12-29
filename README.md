@@ -678,6 +678,9 @@ sequence.
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 - [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys
+- [docs/COMO-PROBAR-WINDOWS.md](./docs/COMO-PROBAR-WINDOWS.md) — how to try things in
+  Windows: the proof on every push, the disposable machine by hand, and how to
+  take the kit to another repository
 
 ## Source
 

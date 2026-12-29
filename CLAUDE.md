@@ -62,6 +62,9 @@ anything here.
   a Linux archive. The tag `v*` publishes them in the release; the file
   names carry no version so the link `releases/latest/download/...` keeps
   working. The key is asked for at install time and is in no package.
+- **Testing Windows in another repository** is `scripts/windows-test-kit.sh`:
+  it leaves a workflow, a checker and a disposable Windows in that
+  repository. The guide is `docs/COMO-PROBAR-WINDOWS.md`.
 - **The Windows path is checked by a workflow, not by reading the script.**
   `.github/workflows/windows-install.yml` runs the real installer on a real
   Windows on every push, and `.github/workflows/check-windows.ps1` says what

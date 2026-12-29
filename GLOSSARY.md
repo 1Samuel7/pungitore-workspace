@@ -255,3 +255,10 @@ pendrive, or by any other means — so that the key is never typed into a
 window that could keep it. A JSON file with the key in `apiKey`, or a text
 file with the key on the first line.
 _Avoid_: secret file, credential file, keyring export
+
+**Windows Test Kit**:
+The three files that let any repository try its own code on Windows: the
+workflow that runs on a real Windows on every push, the checker that says
+what the machine ended up with, and the disposable Windows to watch it by
+hand.
+_Avoid_: test harness, CI pack, sandbox bundle

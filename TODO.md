@@ -45,4 +45,4 @@ The first open item is the next one — the order of this file is its priority.
 - [ ] The Bootstrap is proven on a clean Linux machine against the public repository, and the three machines of the family are still waiting: install it on the mother's, father's and sister's machines, one at a time, and fix what the first one trips on
 - [ ] The Windows install now runs on every push, but the family machines are still untried: the first Windows machine of the family to install the workflow is the one that will find what the CI cannot see (a desktop with a session a la vista, winget que pide permiso, un antivirus que se pone en medio)
 - [x] El instalador de doble clic para la familia: un .exe de Windows con asistente y un guion para Linux
-- [ ] Documentar la solución de pruebas en Windows (Sandbox + Actions) para reutilizarla en otros repositorios
+- [x] Documentar la solución de pruebas en Windows (Sandbox + Actions) para reutilizarla en otros repositorios
