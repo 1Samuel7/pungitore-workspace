@@ -35,6 +35,17 @@ if (-not $FakeKey) {
 
 $failed = 0
 
+# The PATH of this process is the one the runner started with, and the
+# installer put claude on the PATH of the person for the next terminal. A
+# check that runs in the next step has to read the PATH the way a new
+# terminal would.
+function Refresh-Path {
+    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $env:Path = "$machine;$user"
+}
+Refresh-Path
+
 function Ok   ($text) { Write-Host "  ok   $text" }
 function No   ($text) { Write-Host "  FAIL $text" -ForegroundColor Red; $script:failed = 1 }
 function Head ($text) { Write-Host ''; Write-Host $text }
@@ -54,19 +65,23 @@ if (-not $claude) {
 }
 Check $claude 'claude esta instalado'
 if ($claude) { Write-Host "       $claude" }
+if (-not $claude) {
+    Write-Host 'windows: sin claude no se puede comprobar nada mas' -ForegroundColor Red
+    exit 1
+}
 
 Head 'Los plugins'
 # The text of the list, not its JSON: the JSON comes with a byte order mark
 # that Windows PowerShell does not always read, and the names are in the
 # text anyway.
-$listText = (& claude plugin list 2>&1 | Out-String)
+$listText = (& $claude plugin list 2>&1 | Out-String)
 foreach ($plugin in @("pungitore-core@$Marketplace", "pungitore-learning@$Marketplace")) {
     Check ($listText -match [regex]::Escape($plugin)) "$plugin esta instalado"
 }
 # The dependency is a plugin of its own, and it comes from another marketplace.
 Check ($listText -match 'mattpocock-skills@claude-plugins-official') 'la dependencia (mattpocock-skills) esta instalada'
 
-$listJson = (& claude plugin list --json 2>$null | Out-String).TrimStart([char]0xFEFF)
+$listJson = (& $claude plugin list --json 2>$null | Out-String).TrimStart([char]0xFEFF)
 $installed = @()
 if ($listJson) {
     try { $installed = @(ConvertFrom-Json $listJson) } catch { $installed = @() }
