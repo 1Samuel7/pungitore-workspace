@@ -271,7 +271,9 @@ function New-WizardWindow ($apiKeyFromFile) {
     $checkSteps.Size = New-Object System.Drawing.Size(760, 88)
     $checkSteps.CheckOnClick = $false
     $groupSteps.Controls.Add($checkSteps)
-    foreach ($step in $script:Steps) { $checkSteps.Items.Add($step, $false) }
+    # The index that Add returns would leave the function with something
+    # else to return, and the caller wants the window and nothing else.
+    foreach ($step in $script:Steps) { $checkSteps.Items.Add($step, $false) | Out-Null }
 
     # --- 3. the log --------------------------------------------------------
 
@@ -461,7 +463,9 @@ function New-WizardWindow ($apiKeyFromFile) {
 }
 
 function Show-Wizard ($apiKeyFromFile) {
-    $form = New-WizardWindow $apiKeyFromFile
+    # The last thing the function returns is the window, whatever else it
+    # may have let out along the way.
+    $form = @(New-WizardWindow $apiKeyFromFile)[-1]
     [void]$form.ShowDialog()
 }
 

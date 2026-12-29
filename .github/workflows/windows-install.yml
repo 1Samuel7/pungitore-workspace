@@ -68,7 +68,7 @@ jobs:
           # for a moment: a window that does not open is the whole install
           # failing, and it would only be found on their machines.
           . ./installer/windows/instalar.ps1
-          $form = New-WizardWindow $null
+          $form = @(New-WizardWindow $null)[-1]
 
           function Find-Control ($parent, $name) {
             foreach ($control in $parent.Controls) {
