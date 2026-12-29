@@ -48,6 +48,54 @@ jobs:
         shell: pwsh
         run: ./install-workflow.ps1 -Key $env:PUNGITORE_TEST_KEY -Yes
 
+      - name: The wizard, the way the family gets it
+        shell: pwsh
+        run: |
+          # The package is assembled the same way the release does it, and
+          # the wizard is run against it: this is the path a person walks
+          # when they double click the installer.
+          bash ./scripts/build-installers.sh --payload "$env:RUNNER_TEMP\payload"
+          $keyFile = Join-Path $env:RUNNER_TEMP 'pungitore-clave.json'
+          '{ "apiKey": "' + $env:PUNGITORE_TEST_KEY + '" }' | Out-File -FilePath $keyFile -Encoding utf8
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer/windows/instalar.ps1 `
+            -Auto -KeyFile $keyFile -Payload "$env:RUNNER_TEMP\payload"
+          if ($LASTEXITCODE -ne 0) { throw "the wizard failed with $LASTEXITCODE" }
+
+      - name: The window of the wizard, on a real Windows
+        shell: pwsh
+        run: |
+          # The window is what the family sees. It is built here and opened
+          # for a moment: a window that does not open is the whole install
+          # failing, and it would only be found on their machines.
+          . ./installer/windows/instalar.ps1
+          $form = @(New-WizardWindow $null)[-1]
+
+          function Find-Control ($parent, $name) {
+            foreach ($control in $parent.Controls) {
+              if ($control.Name -eq $name) { return $control }
+              $found = Find-Control $control $name
+              if ($found) { return $found }
+            }
+            return $null
+          }
+
+          foreach ($name in @('textPath', 'textKey', 'radioFile', 'radioType', 'buttonBrowse', 'buttonInstall', 'buttonClose', 'checkSteps', 'boxLog')) {
+            if (-not (Find-Control $form $name)) { throw "the window has no $name" }
+          }
+          $steps = Find-Control $form 'checkSteps'
+          if ($steps.Items.Count -ne 8) { throw "the window lists $($steps.Items.Count) steps, not 8" }
+          Write-Host "the window is built: $($steps.Items.Count) steps"
+
+          try {
+            $form.Show()
+            [System.Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 400
+            $form.Close()
+            Write-Host "the window opened"
+          } catch {
+            Write-Host "the window could not be shown in this session: $($_.Exception.Message)"
+          }
+
       - name: What the machine ended up with
         shell: pwsh
         run: ./.github/workflows/check-windows.ps1

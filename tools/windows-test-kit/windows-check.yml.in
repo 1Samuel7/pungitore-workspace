@@ -1,0 +1,37 @@
+name: @@NAME@@ on windows
+
+# The kit of windows testing, copied into another repository by
+# scripts/windows-test-kit.sh. The machine is a real Windows, clean, and it
+# runs on every push: this is the proof, not a promise.
+#
+# What it does, in this order:
+#   1. the command the repository wants to try on Windows,
+#   2. the check: what the machine ended up with (windows-check.json).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: @@NAME@@, on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: The repository, as a person would get it
+        uses: actions/checkout@v4
+
+      - name: @@LABEL@@
+        shell: pwsh
+        run: |
+          @@COMMAND@@
+
+      - name: What the machine ended up with
+        shell: pwsh
+        run: ./.github/workflows/check-windows.ps1

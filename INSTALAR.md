@@ -16,6 +16,80 @@ los bloques de abajo, queda.
 
 ---
 
+# La forma más fácil: descargar y hacer doble clic
+
+Esto instala exactamente lo mismo que las guías de abajo, pero sin pegar
+comandos en una terminal. Es el camino que se recomienda a la familia.
+
+## Windows
+
+**Paso 1 — descarga el instalador:**
+
+[pungitore-instalador.exe](https://github.com/1Samuel7/pungitore-workspace/releases/latest/download/pungitore-instalador.exe)
+
+**Paso 2 — haz doble clic en él.** Se abre una ventana: *Instalar el
+workflow de Pungitore*.
+
+**Paso 3 — la clave.** Tienes dos opciones:
+
+- **El archivo.** Si te dieron un `pungitore-clave.json` (en un pendrive, o
+  por otro medio), pulsa *Examinar…* y elígelo. El instalador busca solo en
+  el pendrive, así que muchas veces ya lo encuentra.
+- **A mano.** Si no lo tienes, marca *Escribir la clave a mano* y escríbela.
+  No se ve mientras la escribes.
+
+**Paso 4 — pulsa Instalar.** La ventana te va enseñando en qué paso está y
+todo lo que va dejando en el ordenador. No hace falta que hagas nada
+mientras tanto.
+
+**Paso 5 — abre una terminal** y escribe:
+
+```bash
+claude
+```
+
+Eso es todo. No pide permisos de administrador y se puede repetir sin
+miedo: lo que ya estaba se guarda aparte antes de cambiarlo.
+
+## Linux y macOS
+
+**Paso 1 — descarga** [pungitore-instalador-linux.tar.gz](https://github.com/1Samuel7/pungitore-workspace/releases/latest/download/pungitore-instalador-linux.tar.gz)
+y descomprímelo.
+
+**Paso 2 — en la terminal, dentro de la carpeta que se ha descomprimido:**
+
+```bash
+./instalar.sh
+```
+
+El guion te pregunta por la clave (o la busca en el pendrive), te enseña
+los pasos y los va marcando mientras instala.
+
+## El archivo de la clave
+
+La clave **no va dentro del instalador**: se la pide a quien instala, en el
+momento de instalar. El archivo es esto:
+
+```json
+{
+  "apiKey": "sk-la-clave-del-plan"
+}
+```
+
+También vale un archivo de texto normal con la clave en la primera línea.
+El nombre no importa: `pungitore-clave.json` es solo el que se usa de
+costumbre.
+
+## Si el antivirus no deja abrir el .exe
+
+Pasa, y no es raro: un ejecutable recién publicado se parece a uno
+malo hasta que lo ha visto más gente. En ese caso, descarga
+[pungitore-instalador-windows.zip](https://github.com/1Samuel7/pungitore-workspace/releases/latest/download/pungitore-instalador-windows.zip),
+descomprímelo y haz doble clic en `Instalar.cmd`. Es el mismo
+instalador, sin el ejecutable por delante.
+
+---
+
 # De cero, en cinco minutos
 
 Esto es el camino corto, desde que no hay nada instalado hasta que Claude

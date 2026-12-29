@@ -1,0 +1,23 @@
+<Configuration>
+  <!--
+    The disposable Windows of the windows testing kit.
+
+    Windows Sandbox opens a Windows that is thrown away when the window is
+    closed: what happens inside does not touch the real machine. It needs
+    Windows 10 or 11 Pro, Enterprise or Education; the Home edition does
+    not have it.
+
+    HostFolder is the folder on this machine; SandboxFolder is where it
+    appears inside the sandbox.
+  -->
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>@@HOSTFOLDER@@</HostFolder>
+      <SandboxFolder>C:@@SANDBOXFOLDER@@</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>@@COMMAND@@</Command>
+  </LogonCommand>
+</Configuration>

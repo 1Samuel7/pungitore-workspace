@@ -47,3 +47,7 @@ Thumbs.db
 # Python bytecode from the guard helpers
 __pycache__/
 *.pyc
+
+# The installers that the family downloads: they are built, not committed.
+# The release builds them from the repository.
+dist/

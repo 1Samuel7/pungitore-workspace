@@ -1,0 +1,55 @@
+; instalador.nsi.in — the template of the Windows installer for the family.
+;
+; The build script (scripts/build-installers.sh) fills the placeholder below
+; with the payload — the wizard, the installer, the settings, the scripts, the
+; tools and the rules — and the version placeholder with the version of the
+; marketplace.
+; Nothing is written twice: the payload is copied from the repository as it is.
+;
+; The installer copies the files and opens the wizard, which is the window
+; that guides the person. Two wizards in a row would be noise, so this one
+; has only a welcome page and a closing page.
+
+Unicode true
+!include "MUI2.nsh"
+
+!define NAME           "Pungitore Workspace"
+!define PUBLISHER      "1Samuel7"
+!define PAYLOAD_DIR    "$LOCALAPPDATA\Pungitore\instalador"
+
+Name        "${NAME}"
+OutFile     "%%OUTFILE%%"
+InstallDir  "${PAYLOAD_DIR}"
+RequestExecutionLevel user
+ShowInstDetails show
+ShowUninstDetails show
+
+VIProductVersion "%%VERSION%%.0"
+VIAddVersionKey /LANG=3082 "ProductName"     "${NAME}"
+VIAddVersionKey /LANG=3082 "ProductVersion"  "%%VERSION%%"
+VIAddVersionKey /LANG=3082 "CompanyName"     "${PUBLISHER}"
+VIAddVersionKey /LANG=3082 "FileDescription" "Instalador del workflow de Pungitore"
+VIAddVersionKey /LANG=3082 "FileVersion"     "%%VERSION%%"
+
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_TEXT "Ya esta instalado. Abre una terminal y escribe claude para empezar."
+!define MUI_FINISHPAGE_TITLE "Listo"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_LANGUAGE "Spanish"
+
+Section "Pungitore" SecMain
+  SetOutPath "$INSTDIR"
+%%FILES%%
+
+  DetailPrint "Se abre el instalador..."
+  ; The wizard does the install and shows the person how it goes.
+  ExecShell "open" "$INSTDIR\\instalar.cmd"
+SectionEnd
+
+Section "Uninstall"
+  RMDir /r "$INSTDIR"
+SectionEnd
