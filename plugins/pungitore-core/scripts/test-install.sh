@@ -266,7 +266,18 @@ for piece in 'pungitore-core' 'pungitore-learning' 'profiles.json' 'rules' 'sett
   fi
 done
 
-# 16. The update check is not a shell script: a hook that runs a shell is a
+# 16. The marketplace of the dependency is added. A plugin whose dependency
+#     is not in a marketplace that is added cannot be installed, and on a
+#     machine that has never had a plugin, that marketplace is not there.
+if grep -q 'claude-plugins-official' "$REPO/install-workflow.sh" \
+   && grep -q 'claude-plugins-official' "$REPO/install-workflow.ps1" \
+   && grep -q 'mattpocock-skills' "$REPO/.claude-plugin/marketplace.json"; then
+  ok "the marketplace of the dependency is added"
+else
+  no "the marketplace of the dependency is added"
+fi
+
+# 17. The update check is not a shell script: a hook that runs a shell is a
 #     hook that runs a different shell on each system.
 if [ -f "$HERE/auto-update.js" ] && [ ! -f "$HERE/auto-update.sh" ]; then
   ok "the update check is the same program on both systems"
@@ -274,7 +285,7 @@ else
   no "the update check is the same program on both systems"
 fi
 
-# 17. The hook that runs it is in exec form: the program is spawned, not
+# 18. The hook that runs it is in exec form: the program is spawned, not
 #     handed to a shell.
 if "$PY" - "$REPO/plugins/pungitore-core/hooks/hooks.json" <<'PY'
 import json, sys
@@ -293,7 +304,7 @@ else
   no "the update check is invoked in exec form"
 fi
 
-# 18. The rules are bash scripts, so the hooks that run them say so.
+# 19. The rules are bash scripts, so the hooks that run them say so.
 if "$PY" - "$REPO/plugins/pungitore-core/hooks/hooks.json" <<'PY'
 import json, sys
 hooks = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]
@@ -310,7 +321,7 @@ else
   no "the hooks that run bash say that they run bash"
 fi
 
-# 19. Nothing calls python3 by that name and nothing else: the interpreter of
+# 20. Nothing calls python3 by that name and nothing else: the interpreter of
 #     a Windows machine is called python. The test files are left out: what
 #     they judge is a command line, not a call.
 bare="$(grep -rn 'python3 ' "$REPO/plugins/pungitore-core/scripts/"*.sh \
