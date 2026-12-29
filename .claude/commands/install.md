@@ -13,6 +13,12 @@ installed. The installer does the whole job:
 ./install-workflow.sh
 ```
 
+On Windows, in PowerShell, it is the same installer written for that system:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-workflow.ps1
+```
+
 It installs the plugins, the global rules, the model profiles, the settings
 and the local proxy. It asks for the key of the plan and nothing else, and it
 never writes the key into this repository.

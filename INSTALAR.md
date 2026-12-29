@@ -7,7 +7,16 @@ comandos y unas cuatro prohibiciones que no se pueden saltar.
 No hace falta que sepas de git, ni de Claude Code, ni nada. Si copias y pegas
 los bloques de abajo, queda.
 
+**Hay dos caminos, y los dos instalan lo mismo:**
+
+| Tu ordenador | La guía |
+|---|---|
+| Linux (Fedora, Ubuntu…) | [abajo](#linux) |
+| Windows 10 u 11 | [más abajo](#windows) |
+
 ---
+
+# Linux
 
 ## 1. Instalar Claude Code
 
@@ -29,8 +38,6 @@ claude --version
 > problema no es el instalador: probablemente falte `curl`. En Fedora:
 > `sudo dnf install curl`.
 
----
-
 ## 2. Copiar el workflow
 
 ```bash
@@ -40,8 +47,6 @@ cd ~/pungitore-workspace
 
 Si `git` no está, en Fedora: `sudo dnf install git`. En Ubuntu:
 `sudo apt install git`.
-
----
 
 ## 3. Instalar y configurar
 
@@ -76,8 +81,6 @@ instala y configura este repo
 
 Los dos caminos hacen lo mismo.
 
----
-
 ## 4. Empezar
 
 Abre una terminal en la carpeta donde tengas tus proyectos y escribe:
@@ -107,6 +110,90 @@ cc list     # ver todos los perfiles
 
 ---
 
+# Windows
+
+Lo mismo, en PowerShell. Los pasos son los mismos con otro nombre de comando.
+
+## 1. Instalar Git para Windows
+
+**Esto no es opcional.** Las reglas del workflow son scripts de bash, y sin
+Git Bash no hay bash y no hay reglas. El instalador de abajo te lo ofrece él
+mismo, pero si quieres hacerlo antes:
+
+```powershell
+winget install --id Git.Git -e
+```
+
+## 2. Instalar Claude Code
+
+Abre **PowerShell** (busca "PowerShell" en el menú de inicio) y copia:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+Comprueba que funciona:
+
+```powershell
+claude --version
+```
+
+## 3. Copiar el workflow
+
+```powershell
+git clone https://github.com/1Samuel7/pungitore-workspace.git $HOME\pungitore-workspace
+cd $HOME\pungitore-workspace
+```
+
+## 4. Instalar y configurar
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-workflow.ps1
+```
+
+También te pide **la clave del plan**, y también va a instalar lo que falte:
+Node.js, Python y Git para Windows (con `winget`). Si prefieres que lo decida
+él solo, añade `-Yes`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-workflow.ps1 -Yes
+```
+
+La clave se queda en `%USERPROFILE%\.claude\settings.json`. **No se escribe en
+el repositorio** y no se comparte con nadie.
+
+### La otra forma
+
+```powershell
+cd $HOME\pungitore-workspace
+claude
+```
+
+y dentro del chat:
+
+```
+instala y=configura este repo
+```
+
+## 5. Empezar
+
+```powershell
+cd Documentos\MisProyectos
+claude
+```
+
+Los comandos son los mismos (`/pungitore-core:start`, `/next`, `/update`…), y
+el lanzador de modelos también:
+
+```powershell
+cc          # el perfil de siempre
+cc m3       # el día a día
+cc m4       # lo difícil
+cc list     # ver todos los perfiles
+```
+
+---
+
 ## Las actualizaciones
 
 **No hay que hacer nada.** Cuando abres una sesión, el workflow mira si hay
@@ -126,15 +213,15 @@ claude
 
 Para que sepas qué hay en tu casa:
 
-| Dónde | Qué es |
-|---|---|
-| `~/.claude/plugins/` | Los plugins del workflow |
-| `~/.claude/rules/` | Las reglas: el ciclo de trabajo, el git, la verificación, las tareas |
-| `~/.claude/settings.json` | Tus ajustes y la clave del plan (permisos 600) |
-| `~/.claude/profiles.json` | Los perfiles de modelo |
-| `~/.local/bin/cc` | El comando `cc` |
-| `~/.local/share/pungitore/` | El proxy local del plan |
-| `~/.config/systemd/user/claude-proxy.service` | La unidad que arranca el proxy |
+| Dónde (Linux) | Dónde (Windows) | Qué es |
+|---|---|---|
+| `~/.claude/plugins/` | `%USERPROFILE%\.claude\plugins\` | Los plugins del workflow |
+| `~/.claude/rules/` | `%USERPROFILE%\.claude\rules\` | Las reglas: el ciclo de trabajo, el git, la verificación, las tareas |
+| `~/.claude/settings.json` | `%USERPROFILE%\.claude\settings.json` | Tus ajustes y la clave del plan |
+| `~/.claude/profiles.json` | `%USERPROFILE%\.claude\profiles.json` | Los perfiles de modelo |
+| junto a `claude` | junto a `claude` | El comando `cc` |
+| `~/.local/share/pungitore/` | `%LOCALAPPDATA%\Pungitore\` | El proxy local del plan |
+| `~/.config/systemd/user/claude-proxy.service` | tarea programada "Pungitore Proxy" | Lo que arranca el proxy |
 
 El script guarda una copia de lo que había antes de cambiarlo, con la fecha en
 el nombre (`settings.json.bak-20261228-101500`).
@@ -152,29 +239,48 @@ No manda nada a ningún sitio: el proxy habla con el gateway de MiniMax y ya.
 ## Si algo falla
 
 **"claude: command not found"**
-Cierra la terminal y ábrela otra vez. Si sigue igual:
+Cierra la terminal y ábrela otra vez. En Linux:
 `export PATH="$HOME/.local/bin:$PATH"` y añade esa línea a `~/.bashrc`.
+En Windows, vuelve a abrir PowerShell.
 
 **El proxy no arranca**
+Linux:
 ```bash
 systemctl --user status claude-proxy
 journalctl --user -u claude-proxy -n 20
 ```
+Windows:
+```powershell
+Get-ScheduledTask -TaskName 'Pungitore Proxy' | Get-ScheduledTaskInfo
+```
 
 **"no such command /pungitore-core:start"**
-El plugin no está instalado. Vuelve a `./install-workflow.sh`, y reinicia
+El plugin no está instalado. Vuelve a pasar el instalador, y reinicia
 Claude Code.
 
+**En Windows, una regla no corta nada**
+Es que no hay Git Bash. Instálalo con `winget install --id Git.Git -e`,
+reinicia la terminal y vuelve a pasar el instalador.
+
 **Claude Code se corta a mitad de una respuesta**
-Probablemente es el proxy. Prueba sin él:
-`./install-workflow.sh --no-proxy` y vuelve a pasar la clave.
+Probablemente es el proxy. Prueba sin él: `./install-workflow.sh --no-proxy`
+(Linux) o `.\install-workflow.ps1 -NoProxy` (Windows), y vuelve a pasar la
+clave.
 
 **Quiero quitarlo**
+Linux:
 ```bash
 claude plugin disable pungitore-core@pungitore-workspace
 claude plugin disable pungitore-learning@pungitore-workspace
 rm ~/.claude/rules/pungitore-*.md ~/.claude/rules/git-workflow.md
 systemctl --user disable --now claude-proxy
+```
+Windows:
+```powershell
+claude plugin disable pungitore-core@pungitore-workspace
+claude plugin disable pungitore-learning@pungitore-workspace
+Remove-Item $HOME\.claude\rules\pungitore-*.md, $HOME\.claude\rules\git-workflow.md
+Unregister-ScheduledTask -TaskName 'Pungitore Proxy' -Confirm:$false
 ```
 
 ---

@@ -41,3 +41,4 @@ The first open item is the next one — the order of this file is its priority.
 - [x] Spaces and agent sessions survive a shutdown: the layout comes back on its own and every tab's conversation is resumed where it was left
 - [ ] The repository is still private: publish it with 'gh repo edit --visibility public' once the family guide is read, so the Bootstrap can be installed from the GitHub URL without a credential
 - [ ] The Bootstrap has not been proven on a clean machine: install it on the mother's, father's and sister's machines, one at a time, and fix what the first one trips on
+- [ ] The Windows installer has never run on Windows: it was written from the documentation and checked against the Linux one, but nobody has executed it yet. Try it on the sister's machine first, which is the one with a Windows laptop

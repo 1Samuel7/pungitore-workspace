@@ -11,6 +11,13 @@ set -euo pipefail
 
 PROFILES="${CC_PROFILES:-$HOME/.claude/profiles.json}"
 
+# The Python of this machine: python3 on Linux, python on Windows.
+PY="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
+if [ -z "$PY" ]; then
+  echo "cc: no hay python en esta maquina" >&2
+  exit 1
+fi
+
 if [[ ! -f "$PROFILES" ]]; then
   echo "cc: no encuentro $PROFILES" >&2
   exit 1
@@ -18,7 +25,7 @@ fi
 
 want="${1:-}"
 if [[ "$want" == "list" ]]; then
-  python3 - "$PROFILES" <<'PY'
+  "$PY" - "$PROFILES" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 print(f"{'perfil':10} {'modelo':22} {'esfuerzo':9} {'ventana':9} {'$/M in':8} {'$/M out':8}")
@@ -30,7 +37,7 @@ PY
   exit 0
 fi
 
-read -r MODEL EFFORT WINDOW <<<"$(python3 - "$PROFILES" "${want}" <<'PY'
+read -r MODEL EFFORT WINDOW <<<"$("$PY" - "$PROFILES" "${want}" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 want = sys.argv[2] if len(sys.argv) > 2 else ""

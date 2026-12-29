@@ -103,7 +103,7 @@ say "ya estaba se guarda aparte antes de cambiarlo."
 step "Lo que hace falta en la máquina"
 
 missing=0
-for tool in git python3; do
+for tool in git; do
   if command -v "$tool" >/dev/null 2>&1; then
     ok "$tool está"
   else
@@ -111,6 +111,15 @@ for tool in git python3; do
     missing=1
   fi
 done
+
+# The Python of this machine: python3 on Linux, python on Windows.
+PY="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
+if [ -n "$PY" ]; then
+  ok "python está ($PY)"
+else
+  warn "python no está: hace falta para escribir los ajustes y para el proxy."
+  missing=1
+fi
 
 if command -v node >/dev/null 2>&1; then
   ok "node está ($(node --version))"
@@ -167,7 +176,7 @@ install_plugin() {
     ok "would install: $name"
     return 0
   fi
-  if claude plugin install "$name@$MARKETPLACE" >/dev/null 2>&1; then
+  if claude plugin install "$name@$MARKETPLACE" -y >/dev/null 2>&1; then
     ok "$name instalado"
   else
     warn "$name no se pudo instalar"
@@ -225,7 +234,7 @@ else
 fi
 
 if [ -n "$KEY" ] && [ "$DRY_RUN" -eq 0 ]; then
-  python3 "$HERE/scripts/merge-settings.py" \
+  "$PY" "$HERE/scripts/merge-settings.py" \
     "$HERE/pungitore-settings.json" "$CONFIG_DIR/settings.json" "$KEY" \
     $([ "$NO_PROXY" -eq 1 ] && echo --no-proxy) \
     || warn "los ajustes no se pudieron escribir"
@@ -244,9 +253,17 @@ else
   mkdir -p "$CONFIG_DIR" "$BIN_DIR"
   cp "$HERE/tools/profiles.json" "$CONFIG_DIR/profiles.json"
   ok "perfiles: $CONFIG_DIR/profiles.json"
-  cp "$HERE/tools/cc" "$BIN_DIR/cc"
-  chmod +x "$BIN_DIR/cc"
-  ok "el comando cc: $BIN_DIR/cc"
+  # The launcher goes next to claude, so it is on the PATH wherever claude is.
+  claude_bin="$(command -v claude 2>/dev/null || true)"
+  target_dir="$BIN_DIR"
+  if [ -n "$claude_bin" ]; then
+    target_dir="$(dirname "$claude_bin")"
+    [ -w "$target_dir" ] || target_dir="$BIN_DIR"
+  fi
+  mkdir -p "$target_dir"
+  cp "$HERE/tools/cc" "$target_dir/cc"
+  chmod +x "$target_dir/cc"
+  ok "el comando cc: $target_dir/cc"
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *) warn "$BIN_DIR no está en el PATH: escribe 'export PATH=\"\$HOME/.local/bin:\$PATH\"' en ~/.bashrc" ;;
@@ -280,7 +297,7 @@ else
       warn "el proxy no arrancó: systemctl --user enable --now claude-proxy"
     fi
   else
-    warn "no hay systemd: arranca el proxy a mano con: python3 -I $SHARE_DIR/proxy-seguro.py 8799"
+    warn "no hay systemd: arranca el proxy a mano con: \"$PY\" -I $SHARE_DIR/proxy-seguro.py 8799"
   fi
 fi
 

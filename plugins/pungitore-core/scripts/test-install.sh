@@ -13,6 +13,13 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# The Python of this machine: python3 on Linux, python on Windows.
+PY="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
+if [ -z "$PY" ]; then
+  echo "  --   no hay python en esta máquina: las pruebas de los ajustes no se pueden hacer"
+  exit 0
+fi
+
 passed=0
 failed=0
 
@@ -84,11 +91,11 @@ cat >"$SETTINGS" <<'JSON'
   "enabledPlugins": { "pungitore-core@pungitore-workspace": true }
 }
 JSON
-python3 "$REPO/scripts/merge-settings.py" \
+"$PY" "$REPO/scripts/merge-settings.py" \
   "$REPO/pungitore-settings.json" "$SETTINGS" "la-nueva" >/dev/null 2>&1
 check $? "the settings are merged"
 
-value() { python3 -c '
+value() { "$PY" -c '
 import json, sys
 data = json.load(open(sys.argv[1]))
 print(data.get("env", {}).get(sys.argv[2], ""))
@@ -113,7 +120,7 @@ else
 fi
 
 # 6. The plugins the machine had enabled are still enabled.
-if python3 -c '
+if "$PY" -c '
 import json, sys
 data = json.load(open(sys.argv[1]))
 sys.exit(0 if data.get("enabledPlugins", {}).get("pungitore-core@pungitore-workspace") else 1)
@@ -157,12 +164,32 @@ echo "the Bootstrap itself"
 
 # 11. A dry run of the Bootstrap changes nothing and says what it would do.
 FAKE="$WORK/home"
-mkdir -p "$FAKE/.claude/plugins/marketplaces"
+mkdir -p "$FAKE/.claude/plugins/marketplaces" "$FAKE/.local/bin"
+
+# A claude of the fake machine: the real one would write to the real home,
+# and the launcher is installed next to the claude it finds.
+cat >"$FAKE/.local/bin/claude" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "plugin marketplace")
+    echo "  pungitore-workspace"
+    echo "    Source: GitHub (1Samuel7/pungitore-workspace)"
+    ;;
+  "plugin list")
+    echo "  pungitore-core@pungitore-workspace"
+    echo "  pungitore-learning@pungitore-workspace"
+    ;;
+  *) echo "2.1.0" ;;
+esac
+exit 0
+STUB
+chmod +x "$FAKE/.local/bin/claude"
+export PATH="$FAKE/.local/bin:$PATH"
 # A machine that already has the marketplace, so the Bootstrap does not try to
 # clone it from GitHub: the network is not what is being tested here.
 cp -r "${PUNGITORE_MARKETPLACE_CHECKOUT:-$HOME/.claude/plugins/marketplaces/pungitore-workspace}" \
   "$FAKE/.claude/plugins/marketplaces/pungitore-workspace" 2>/dev/null || true
-python3 - "$FAKE" <<'PY'
+"$PY" - "$FAKE" <<'PY'
 import json, os, sys
 home = sys.argv[1]
 path = os.path.join(home, ".claude", "plugins", "known_marketplaces.json")
@@ -214,11 +241,86 @@ echo "the update check"
 
 # 13. The update check says what is installed and what is available, and
 #     changes nothing when it is only asked.
-out="$(bash "$HERE/auto-update.sh" --status 2>&1)"
+out="$(node "$HERE/auto-update.js" --status 2>&1)"
 if printf '%s' "$out" | grep -q 'installed:'; then
   ok "the update check reports what is installed"
 else
   no "the update check reports what is installed"
+fi
+
+echo "the two systems"
+
+# 14. Windows has its own installer, and its own launcher.
+if [ -f "$REPO/install-workflow.ps1" ] && [ -f "$REPO/tools/cc.cmd" ]; then
+  ok "the Windows installer and its launcher are there"
+else
+  no "the Windows installer and its launcher are there"
+fi
+
+# 15. The two installers put the same pieces in the same places.
+for piece in 'pungitore-core' 'pungitore-learning' 'profiles.json' 'rules' 'settings.json' 'claude-proxy'; do
+  if grep -q "$piece" "$REPO/install-workflow.sh" && grep -q "$piece" "$REPO/install-workflow.ps1"; then
+    ok "both installers install $piece"
+  else
+    no "both installers install $piece"
+  fi
+done
+
+# 16. The update check is not a shell script: a hook that runs a shell is a
+#     hook that runs a different shell on each system.
+if [ -f "$HERE/auto-update.js" ] && [ ! -f "$HERE/auto-update.sh" ]; then
+  ok "the update check is the same program on both systems"
+else
+  no "the update check is the same program on both systems"
+fi
+
+# 17. The hook that runs it is in exec form: the program is spawned, not
+#     handed to a shell.
+if "$PY" - "$REPO/plugins/pungitore-core/hooks/hooks.json" <<'PY'
+import json, sys
+hooks = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]
+start = hooks.get("SessionStart", [])
+ok = False
+for group in start:
+    for hook in group.get("hooks", []):
+        if hook.get("command") == "node" and any("auto-update.js" in a for a in hook.get("args", [])):
+            ok = True
+sys.exit(0 if ok else 1)
+PY
+then
+  ok "the update check is invoked in exec form"
+else
+  no "the update check is invoked in exec form"
+fi
+
+# 18. The rules are bash scripts, so the hooks that run them say so.
+if "$PY" - "$REPO/plugins/pungitore-core/hooks/hooks.json" <<'PY'
+import json, sys
+hooks = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]
+for event, groups in hooks.items():
+    for group in groups:
+        for hook in group.get("hooks", []):
+            if hook.get("command", "").endswith(".sh") and hook.get("shell") != "bash":
+                sys.exit(1)
+sys.exit(0)
+PY
+then
+  ok "the hooks that run bash say that they run bash"
+else
+  no "the hooks that run bash say that they run bash"
+fi
+
+# 19. Nothing calls python3 by that name and nothing else: the interpreter of
+#     a Windows machine is called python. The test files are left out: what
+#     they judge is a command line, not a call.
+bare="$(grep -rn 'python3 ' "$REPO/plugins/pungitore-core/scripts/"*.sh \
+  | grep -v '/test-' \
+  | grep -v 'command -v python3' \
+  | grep -v ':[[:space:]]*#' || true)"
+if [ -z "$bare" ]; then
+  ok "no script calls python3 by its Linux name"
+else
+  no "no script calls python3 by its Linux name" "$bare"
 fi
 
 printf '\npassed: %d   failed: %d\n' "$passed" "$failed"

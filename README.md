@@ -25,10 +25,23 @@ cd pungitore-workspace
 ./install-workflow.sh
 ```
 
+On Windows, in PowerShell, the same thing with the same result:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+git clone https://github.com/1Samuel7/pungitore-workspace.git $HOME\pungitore-workspace
+cd $HOME\pungitore-workspace
+powershell -ExecutionPolicy Bypass -File .\install-workflow.ps1
+```
+
 It installs the plugins, the global rules, the model profiles, the `cc`
 launcher, the settings and the local proxy. The step-by-step guide, written
 for someone who does not use git, is **[INSTALAR.md](INSTALAR.md)** (in
-Spanish).
+Spanish), with a section for each system.
+
+Windows needs Git for Windows: the four Hard Rules are bash scripts, and
+without Git Bash a machine has no rules at all. The installer puts it there
+and says so when it cannot (ADR-0051).
 
 The same thing happens from inside Claude Code: open the cloned repository,
 say *"instala y configura este repo"*, and the `/install` command runs the
@@ -82,7 +95,7 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── _shell.py             # the reading of a command line
 │   │   │   ├── _git_commits.py       # the reading of a commit command
 │   │   │   ├── _todo_writes.py       # the reading of a write to TODO.md
-│   │   │   ├── auto-update.sh        # the Update Check
+│   │   │   ├── auto-update.js        # the Update Check, in Node so it is the same everywhere
 │   │   │   ├── install-global-rules.sh # the rules into ~/.claude/rules/
 │   │   │   ├── todo.sh               # the to-do tool
 │   │   │   ├── projects.sh           # the projects under the root, ranked
@@ -145,8 +158,10 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   ├── proxy-seguro.py              # the local proxy of the plan
 │   ├── claude-proxy.service         # the unit that starts it
 │   ├── cc                            # the launcher of the model profiles
+│   ├── cc.cmd                        # the launcher, for Windows
 │   └── profiles.json                 # the model profiles
 ├── install-workflow.sh               # the Bootstrap: the whole workflow, one command
+├── install-workflow.ps1              # the Bootstrap, for Windows
 ├── install.sh                        # the setup, without the plugins
 ├── pungitore-settings.json           # the shareable settings, without the key
 ├── INSTALAR.md                       # the guide for a machine, in Spanish
