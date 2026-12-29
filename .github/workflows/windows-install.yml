@@ -1,0 +1,53 @@
+name: the Windows install
+
+# The Windows path is the one nobody here can run: the installer for Windows
+# was written from the documentation and checked against the Linux one, and
+# that is a promise, not a proof. This workflow is the proof. It runs the
+# real installer on a real Windows, in a clean profile, and then says what
+# the machine ended up with.
+#
+# It is the same thing the Bootstrap does for a person: download Claude Code,
+# add the marketplace, install the plugins, write the rules, merge the
+# settings, install the profiles and the launcher, and register the proxy.
+# Nothing is stubbed and nothing is skipped.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # A key that is not a key, made out of the run itself: it is not written
+  # in the repository, so looking for it in the repository means something.
+  PUNGITORE_TEST_KEY: sk-windows-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  install:
+    name: install and check, on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: The repository, as a person would get it
+        uses: actions/checkout@v4
+
+      - name: What the machine has before
+        shell: pwsh
+        run: |
+          Write-Host "git:   $(git --version)"
+          Write-Host "node:  $(node --version)"
+          Write-Host "python: $((python --version) 2>&1)"
+          Write-Host "bash:  $((bash --version) 2>&1 | Select-Object -First 1)"
+          Write-Host "claude: $(if (Get-Command claude -ErrorAction SilentlyContinue) { 'yes' } else { 'no' })"
+
+      - name: The Bootstrap, with a key that is not a key
+        shell: pwsh
+        run: ./install-workflow.ps1 -Key $env:PUNGITORE_TEST_KEY -Yes
+
+      - name: What the machine ended up with
+        shell: pwsh
+        run: ./.github/workflows/check-windows.ps1

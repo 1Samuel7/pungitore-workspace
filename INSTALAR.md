@@ -306,6 +306,23 @@ cc list     # ver todos los perfiles
 
 ---
 
+## Probarlo sin miedo (Windows)
+
+Si quieres ver la instalación completa en un Windows sin tocar el tuyo,
+Windows Sandbox abre un Windows desechable en veinte segundos, con el
+repositorio dentro y el instalador esperando:
+
+1. Ten el repositorio en `Descargas\pungitore-workspace` (o edita la ruta en
+   `windows-sandbox\WindowsSandbox.wsb`).
+2. Doble clic en `windows-sandbox\WindowsSandbox.wsb`.
+3. Cuando abra, se instala solo. Escribe la clave cuando la pida.
+4. Cuando termines, cierra la ventana: no queda nada en tu Windows.
+
+Hace falta Windows 10 u 11 Pro, Enterprise o Education; la edición Home no
+lo tiene. Lo que hay que mirar está en `windows-sandbox\README.md`.
+
+---
+
 ## Las actualizaciones
 
 **No hay que hacer nada.** Cuando abres una sesión, el workflow mira si hay
