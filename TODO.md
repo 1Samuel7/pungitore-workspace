@@ -46,3 +46,4 @@ The first open item is the next one — the order of this file is its priority.
 - [ ] The Windows install now runs on every push, but the family machines are still untried: the first Windows machine of the family to install the workflow is the one that will find what the CI cannot see (a desktop with a session a la vista, winget que pide permiso, un antivirus que se pone en medio)
 - [x] El instalador de doble clic para la familia: un .exe de Windows con asistente y un guion para Linux
 - [x] Documentar la solución de pruebas en Windows (Sandbox + Actions) para reutilizarla en otros repositorios
+- [ ] The 'Abrir' button of a repository row: the flow works when it is driven by hand — the script finds the checkout, the space is made in it — so what is left to prove is the click itself. The mod in the app home is instrumented and writes every click and every step to a log; click 'Abrir' on a row and read it.

@@ -8,12 +8,14 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
 **What you see:**
 
 - **In the sidebar.** The `+` at the head of the Spaces list, and the `+`
-  beside a machine's name, open a small popup with two rows:
-  - *Espacio vacío* — a space with nothing in it, on the machine the `+` was
-    on. This is what the `+` did before.
+  beside a machine's name, open a small popup with three rows:
+  - *Espacio vacío* — a space with nothing in it, in the home of the machine
+    the `+` was on.
+  - *Espacio en carpeta…* — a space in a folder the person picks with the
+    system's own picker.
   - *Desde GitHub…* — a space made of a repository of the person's own.
-  Each row carries a git glyph, the label in 12.5px `theme().foreground` and
-  one line of 10.5px `theme().dim` saying what it is.
+  Each row carries its own glyph, the label in 12.5px `theme().foreground`
+  and one line of 10.5px `theme().dim` saying what it is.
 - **The dialog.** A window 560×430, on `theme().popover`, padded 14px:
   - a head with "Repos" in 15px semibold `theme().foreground`, and "Esc para
     cerrar" in 11px `theme().dim`;
@@ -29,7 +31,8 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   public and the day it was last pushed, each in 10.5px `theme().dim`, and
   at the right end the verb **Abrir** — a pill 23px tall, rounded 5px, on
   `theme().solid` with `theme().solid_foreground`. While the repository is
-  being opened the pill reads "Abriendo…" and is on `theme().chrome`.
+  being opened the pill reads "Abriendo…" and is on `theme().chrome`; while it
+  is being cloned it reads "Clonando…".
 
 **How it behaves:**
 
@@ -43,19 +46,28 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     is drawn, so what is on screen is always the list as it stands.
 - **The two ways in.** The mod is opened as an overlay, and the props say
   which way:
-  - `{mode: "menu"}` — the two verbs above. The menu opens the dialog with
+  - `{mode: "menu"}` — the three verbs above. The menu opens the dialog with
     `openOverlay({mod: "herdr-repos", kind: "dialog", props: {mode: "list",
     …}})`.
   - `{mode: "list"}` — the dialog itself.
 - **The machine the props carry.** Three cases, and they are not the same
   thing:
-  - **no `machine` key at all** — the header's `+`: the space is born where
-    the work is happening, as it did before the picker;
+  - **no `machine` key at all** — the header's `+`: the space is born on the
+    machine in front, as it did before the picker;
   - **`machine: null`** — this computer;
   - **`machine: "<name>"`** — that machine.
-- **The empty space.** *Espacio vacío* runs `space.new` with the machine it
-  was opened for — and with no machine at all when the header's `+` was
-  pressed, which is what the `+` used to do — and closes the menu.
+- **The three ways a space is born** (ADR-0058):
+  - **The empty space.** *Espacio vacío* runs `space.new` with the home of
+    the machine the menu was opened for: `folder: home()` for this computer,
+    and the machine alone for another one, whose own terminals start in its
+    home when no folder is said. It closes the menu.
+  - **The space in a folder.** *Espacio en carpeta…* opens the system's own
+    picker (`pickFolder({prompt: "Abrir"})`) and makes the space in the
+    folder the person chose: `space.new {machine: "", folder}`. The picker
+    opens folders of this computer only, so the row is drawn dimmed and says
+    "solo en esta máquina" when the space was asked for on another one. A
+    picker the person closes makes nothing.
+  - **The space from GitHub.** *Desde GitHub…* opens the dialog.
 - **When gh cannot answer.** The dialog says so in a sentence, and the
   sentence says what to do:
   - `gh` is not installed: "No hay `gh` en esta máquina. Instálalo y vuelve a
@@ -81,7 +93,15 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
       its projects root, the one an open space stands in, or the clone it
       just made;
     - `taken<TAB><path>` — the folder is there and it is not this repository;
+    - `missing` — it is not here and it has to be cloned;
     - `error<TAB><what>` — `missing-gh`, `clone` or `bad-request`.
+  - **Two calls, so the person is told what happens.** The script is asked
+    twice: first `--find`, which only looks and answers in a second, and
+    then `--clone`, which clones and takes as long as the repository is big.
+    The verb reads "Abriendo…" during the first and "Clonando…" during the
+    second, so a long wait says what it is waiting for. The lookup has a
+    timeout of a minute, so a machine that cannot answer does not leave the
+    verb dead for ten (ADR-0058).
   - **The checkout that is already there.** The folder is not named after the
     repository — one machine holds `pungitore-workspace` in a folder called
     `PungitoreWorkspace` — so the checkout is found by its remote: the last
@@ -91,8 +111,14 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     are asked about too: a repository that is already open is opened again,
     and it is not cloned a second time (ADR-0042).
   - **The repository that is missing.** It is cloned into the Projects Root
-    with `gh repo clone <owner>/<name> <path>`, on the machine that will hold
-    the space, with that machine's own credentials.
+    on the machine that will hold the space, with that machine's own
+    credentials: over HTTPS, with `gh`'s own credential helper
+    (`git -c credential.helper='!gh auth git-credential' clone`). A machine
+    whose SSH key needs a passphrase can clone a repository this way, and one
+    that has no key at all can too. The clone never asks a question —
+    `GIT_TERMINAL_PROMPT=0` and `ssh -o BatchMode=yes` — so it either
+    happens or it fails at once, and it never sits there waiting for an
+    answer that is not coming (ADR-0058).
   - **The folder that is taken.** A folder with the name of the repository
     that is not a checkout of it is not cloned over. The dialog says so:
     "La carpeta de <name> ya existe y no es un checkout de ese repositorio."
@@ -115,11 +141,11 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   - **One repository at a time.** A second click while the repository is
     being opened is ignored: the repository is not cloned twice.
   - **When it cannot be done**, the dialog says it in a sentence and no space
-    is made: the machine could not be reached ("No se pudo hablar con esa
-    máquina."), there is no `gh` on that machine ("No hay `gh` en esa
-    máquina. Instálalo y vuelve a abrir."), the repository could not be
-    cloned ("No se pudo clonar <name>."), or the place of the repository
-    could not be found.
+    is made: the machine is not connected ("Esa máquina no está conectada."),
+    there is no `gh` on that machine ("No hay `gh` en esa máquina. Instálalo
+    y vuelve a abrir."), the repository could not be cloned ("No se pudo
+    clonar <name>."), or the place of the repository could not be found ("No
+    se pudo saber dónde está el repositorio.").
 - **Nothing is spent by looking.** The list is one call to `gh`; no session
   is started and no token is spent by reading it.
 
@@ -136,12 +162,12 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   directly (ADR-0039). The helper is `openReposMenu(machine)`.
 - **`herdr` functions it calls.** `props()`, `theme()`, `closeOverlay()`,
   `openOverlay()`, `run()`, `exec()`, `checking()`, `spaces()`, `machines()`,
-  `focused()`, `appHome()`.
+  `focused()`, `appHome()`, `home()`, `pickFolder()`.
 - **Commands it runs.** `space.new {name, folder, machine}` and
-  `space.new {name, folder, machine, tab, argv}`, `space.select {id}`,
-  `tab.new {name, space, folder, argv}`; through `exec`, `gh repo list
-  --json …` and the script of the mod — with `{on: machine}` when that
-  machine is not this one.
+  `space.new {name, folder, machine, tab, argv}`, `space.new {folder}`,
+  `space.select {id}`, `tab.new {name, space, folder, argv}`; through `exec`,
+  `gh repo list --json …` and the script of the mod — with `{on: machine}`
+  when that machine is not this one.
 - **Its own pseudo-commands** — none.
 
 **Watch out:**
@@ -157,8 +183,11 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   check` loads the mod, and the read is skipped there, so the check does not
   read the machine.
 - **The sidebar's `+` opens a popup, not a space.** The space it used to
-  make is one of the two rows of that popup. Nothing is lost, but the click
+  make is one of the three rows of that popup. Nothing is lost, but the click
   now opens a menu.
+- **The picker of the system is this computer's.** `pickFolder` opens the
+  folders of this machine, so the row that uses it is dimmed when the space
+  was asked for on another one (ADR-0058).
 - **The script is on the other machine too.** The setup is installed on both
   machines, and the script travels with the mod. On the other machine it is
   looked for in `$HERDR_APP_HOME` and in `~/.config/herdr-app`.
@@ -169,15 +198,19 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   script too.
 - **A clone is a real clone.** It writes to the machine that will hold the
   space, with that machine's credentials, and it takes as long as the
-  repository is big. The verb reads "Abriendo…" while it runs, and the
+  repository is big. The verb reads "Clonando…" while it runs, and the
   person can wait.
 
 **Done when:**
 
 - `herdr-app check ~/.config/herdr-app/mods/herdr-repos` exits 0 with "check
   passed".
-- The `+` of the sidebar opens a popup with *Espacio vacío* and *Desde
-  GitHub…*; the first makes a space as it always did.
+- The `+` of the sidebar opens a popup with *Espacio vacío*, *Espacio en
+  carpeta…* and *Desde GitHub…*.
+- *Espacio vacío* makes a space in the home of the machine the menu was
+  opened for.
+- *Espacio en carpeta…* opens the system's own picker and makes the space in
+  the folder the person chose; a picker the person closes makes nothing.
 - *Desde GitHub…* opens a dialog with the person's repositories: the name, the
   language, whether it is private and the day it was last pushed, the newest
   first.
@@ -188,7 +221,10 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   checkout — found by its remote, even when the folder is not named after the
   repository — and the space is named after the repository.
 - *Abrir* on a repository this machine does not have clones it into the
-  Projects Root and makes the space there.
+  Projects Root and makes the space there; the verb reads "Clonando…" while
+  the clone runs.
+- A clone never asks a question: on a machine whose SSH key needs a
+  passphrase it fails at once instead of waiting for an answer.
 - A folder with the name of the repository that is not a checkout of it is not
   cloned over, and the dialog says why.
 - *Abrir* on a repository whose space is already open brings that space to the
@@ -199,5 +235,5 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
 
 **Not yet:**
 
-- Nothing: the bridge tool (`herdr_repo`) opens a repository the same way,
-  with the same script.
+- The folder picker opens the folders of this computer only, so *Espacio en
+  carpeta…* is not offered for another machine.

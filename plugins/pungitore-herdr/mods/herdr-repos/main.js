@@ -17,6 +17,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import {
   props, theme, closeOverlay, openOverlay, run, exec, checking, spaces, machines, focused, appHome,
+  home, pickFolder,
 } from "herdr";
 
 // The list, as `gh` answers it: the name, whether it is private, the
@@ -38,7 +39,6 @@ const FAILURES = {
 // What went wrong while opening one, said the same way.
 const OPEN_FAILURES = {
   away: "Esa máquina no está conectada.",
-  machine: "No se pudo hablar con esa máquina.",
   scan: "No se pudo saber dónde está el repositorio.",
   "missing-gh": "No hay `gh` en esa máquina. Instálalo y vuelve a abrir.",
   "bad-request": "Ese nombre no es un nombre de repositorio.",
@@ -146,6 +146,7 @@ export default class Repos extends View {
     this.repos = [];
     this.failure = null;
     this.opening = null;
+    this.cloning = null;
     this.error = null;
     this.loading = true;
     // Under `herdr-app check` the mod is loaded for real, and a `gh` call
@@ -214,34 +215,60 @@ export default class Repos extends View {
       .filter((f) => typeof f === "string" && f.startsWith("/"));
   }
 
+  // The script that says where a repository is, run on the machine that will
+  // hold the space — the same script the bridge runs, so the two cannot
+  // disagree about where a repository lands (ADR-0040).
+  //
+  // `--find` looks and only looks; `--clone` clones into the projects root.
+  // Two calls, so the dialog can say what it is doing: a lookup that answers
+  // in a second, and a clone that takes as long as the repository is big.
+  async script(args, machine, timeout) {
+    const where = machine ? { on: machine, timeout } : { timeout };
+    let result = null;
+    try {
+      result = machine
+        ? await exec("sh", ["-c", REMOTE_PLACE, "sh", ...args], where)
+        : await exec("bash", [`${appHome()}/mods/herdr-repos/${PLACE}`, ...args], where);
+    } catch {
+      // The machine could not be reached, or the shell could not be started.
+      return { kind: "error", value: "unreachable" };
+    }
+    const [kind, ...rest] = String(result.stdout ?? "").split("\n")[0].split("\t");
+    return { kind, value: rest.join("\t") };
+  }
+
   // Where the repository is, or where it will be: the checkout the machine
   // already has, or a clone of it in the Projects Root.
-  async place(repo, machine) {
+  async place(repo, cx) {
     const name = safeName(repo.name);
     if (!name) return { error: "bad-request" };
     const pair = ownerAndName(repo.url);
     const wanted = pair ? `${pair.owner}/${pair.name}` : name;
-    const where = machine ? { on: machine, timeout: 600000 } : { timeout: 600000 };
+    const machine = this.machine ?? null;
     const folders = this.candidates(machine);
-    let result = null;
-    try {
-      result = machine
-        ? await exec("sh", ["-c", REMOTE_PLACE, "sh", wanted, ...folders], where)
-        : await exec("bash", [`${appHome()}/mods/herdr-repos/${PLACE}`, wanted, ...folders], where);
-    } catch {
-      // The machine is away, or the shell could not be started.
-      return { error: "machine" };
+    // Where is it? A lookup, not a clone: it answers in a second.
+    const found = await this.script(["--find", wanted, ...folders], machine, 60000);
+    if (found.kind === "folder") return { folder: found.value };
+    if (found.kind === "taken") return { error: "taken", folder: found.value };
+    if (found.kind === "error") {
+      if (found.value === "missing-gh") return { error: "missing-gh" };
+      if (found.value === "bad-request") return { error: "bad-request" };
+      return { error: "scan" };
     }
-    const [kind, ...rest] = String(result.stdout ?? "").split("\n")[0].split("\t");
-    const value = rest.join("\t");
-    if (kind === "folder") return { folder: value };
-    if (kind === "taken") return { error: "taken", folder: value };
-    if (kind === "error") {
-      if (value === "missing-gh") return { error: "missing-gh" };
-      if (value === "bad-request") return { error: "bad-request" };
+    if (found.kind !== "missing") return { error: "scan" };
+    // It is not here. It is cloned here, and the dialog says so while it
+    // happens: a clone takes as long as the repository is big.
+    this.cloning = repo.name;
+    cx.notify();
+    const made = await this.script(["--clone", wanted], machine, 600000);
+    this.cloning = null;
+    if (made.kind === "folder") return { folder: made.value };
+    if (made.kind === "error") {
+      if (made.value === "missing-gh") return { error: "missing-gh" };
+      if (made.value === "bad-request") return { error: "bad-request" };
       return { error: "clone" };
     }
-    return { error: "scan" };
+    return { error: "clone" };
   }
 
   // The space that already holds this repository, if there is one. A second
@@ -272,7 +299,7 @@ export default class Repos extends View {
       cx.notify();
       return;
     }
-    const where = await this.place(repo, machine);
+    const where = await this.place(repo, cx);
     this.opening = null;
     if (where.error) {
       const said = OPEN_FAILURES[where.error];
@@ -301,14 +328,22 @@ export default class Repos extends View {
     closeOverlay(props().overlay);
   }
 
-  // The two verbs of the sidebar's plus: an empty space, as today, and a
-  // space from GitHub.
+  // The three ways a space is born: an empty one in the home of the machine,
+  // one in a folder the person picks, and one made of a repository of their
+  // own (ADR-0058).
   //
   // The machine: when the plus was the header's, no machine is said at all —
-  // the space is born where the work is happening, as it did before. When
-  // the plus was a machine's, that machine is said.
+  // the space is born on the machine in front, as it did before. When the
+  // plus was a machine's, that machine is said.
   menu(t) {
-    const item = (id, label, hint, action) =>
+    // The machine the space will live on: the one the menu was opened for, or
+    // the one in front when the plus was the header's.
+    const target = this.origin === undefined ? this.frontMachine() : this.origin;
+    // The picker of the system opens folders of this computer only, so the
+    // folder row is dimmed when the space is asked for on another machine.
+    const here = !target;
+
+    const item = (id, label, hint, glyph, action, dimmed = false) =>
       h_flex()
         .id(id)
         .px(9)
@@ -320,15 +355,21 @@ export default class Repos extends View {
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => {
           cx.stop_propagation();
+          if (dimmed) return;
           action(cx);
         })
-        .child(svg("mods/workspace-chrome/git-branch.svg").size(14).flex_none().text_color(t.muted))
+        .child(
+          svg(`mods/workspace-chrome/${glyph}.svg`)
+            .size(14)
+            .flex_none()
+            .text_color(dimmed ? t.dim : t.muted),
+        )
         .child(
           v_flex()
             .flex_1()
             .min_w(0)
             .gap(1)
-            .child(div().text_size(12.5).text_color(t.foreground).child(label))
+            .child(div().text_size(12.5).text_color(dimmed ? t.dim : t.foreground).child(label))
             .child(div().text_size(10.5).text_color(t.dim).child(hint)),
         );
 
@@ -348,13 +389,32 @@ export default class Repos extends View {
         cx.stop_propagation();
       })
       .child(
-        item("repo-empty", "Espacio vacío", "un espacio sin repositorio", () => {
-          run("space.new", this.origin === undefined ? {} : { machine: this.origin ?? "" });
+        item("repo-empty", "Espacio vacío", "un espacio en tu carpeta personal", "plus", () => {
+          // The home of the machine the space is born on: this computer's
+          // home, or the other one's — where its own terminals start when no
+          // folder is said.
+          run("space.new", target ? { machine: target } : { machine: "", folder: home() });
           closeOverlay(props().overlay);
         }),
       )
       .child(
-        item("repo-github", "Desde GitHub…", "un repositorio de tu cuenta", () => {
+        item(
+          "repo-folder",
+          "Espacio en carpeta…",
+          here ? "eliges la carpeta" : "solo en esta máquina",
+          "folder-plus",
+          async () => {
+            const folder = await pickFolder({ prompt: "Abrir" });
+            // The person closed the picker: nothing is made.
+            if (!folder) return;
+            run("space.new", { machine: "", folder });
+            closeOverlay(props().overlay);
+          },
+          !here,
+        ),
+      )
+      .child(
+        item("repo-github", "Desde GitHub…", "un repositorio de tu cuenta", "git-branch", () => {
           closeOverlay(props().overlay);
           openOverlay({
             mod: "herdr-repos",
@@ -374,6 +434,10 @@ export default class Repos extends View {
   // was last pushed, and the two verbs that open it.
   row(t, repo) {
     const busy = this.opening === repo.name;
+    // A repository that is not here yet is cloned, and the clone takes as
+    // long as the repository is big: the verb says which of the two it is
+    // doing.
+    const cloning = this.cloning === repo.name;
     const verb = (id, label, primary, action) =>
       h_flex()
         .id(id)
@@ -393,7 +457,7 @@ export default class Repos extends View {
           if (busy) return;
           action(cx);
         })
-        .child(busy ? "Abriendo…" : label);
+        .child(cloning ? "Clonando…" : busy ? "Abriendo…" : label);
 
     return h_flex()
       .id(`repo-${repo.name}`)

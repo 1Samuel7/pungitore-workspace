@@ -26,7 +26,7 @@
       "name": "pungitore-herdr",
       "source": "./plugins/pungitore-herdr",
       "description": "The bridge to Herdr: an MCP server over Herdr's JSON-RPC core, and the panel mods and the Herdr setup they install.",
-      "version": "0.13.0"
+      "version": "0.14.0"
     },
     {
       "name": "pungitore-learning",
