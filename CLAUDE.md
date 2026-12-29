@@ -46,6 +46,26 @@ anything here.
   `RECIPE.md` has to say what the mod now does — the recipe is the contract another
   agent builds the mod from.
 
+## Installing it on someone else's machine
+
+- `install-workflow.sh` is the way in: one command, and it asks only for the
+  key of the plan. It installs the plugins, the rules, the profiles, the
+  settings and the proxy. `INSTALAR.md` is the guide, in Spanish.
+- **No secret enters this repository.** It is public. The key is asked for at
+  install time and written into `~/.claude/settings.json` with permissions 600;
+  `pungitore-settings.json` holds the shareable half with the placeholder
+  where the secret would be.
+- The bodies of the global rules live in `plugins/pungitore-core/assets/rules/`
+  and are copied by `plugins/pungitore-core/scripts/install-global-rules.sh`.
+  The skill and the script read the same files: do not write them twice.
+- The workflow updates itself when a session opens
+  (`plugins/pungitore-core/scripts/auto-update.sh`). A change that is not
+  pushed to `main` never reaches anyone else, and a change that is pushed
+  without a version bump is never picked up.
+- When a person asks to install this repository from inside Claude Code, the
+  `/install` command in `.claude/commands/install.md` is the way: it runs the
+  same script.
+
 ## Writing a plugin
 
 - Component paths in `plugin.json` are relative to the plugin root, start with `./`,

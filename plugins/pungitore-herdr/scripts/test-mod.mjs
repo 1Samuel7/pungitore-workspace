@@ -203,10 +203,10 @@ const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [
 // reads it and nothing else: the list comes from gh, not from an API of our
 // own.
 const GH_LIST = JSON.stringify([
-  { name: "sanctuary", visibility: "PRIVATE", primaryLanguage: { name: "Shell" }, pushedAt: "2026-12-23T02:45:58Z", url: "https://github.com/1Samuel7/sanctuary" },
-  { name: "obsidian-vault", visibility: "PRIVATE", primaryLanguage: null, pushedAt: "2026-12-23T01:13:02Z", url: "https://github.com/1Samuel7/obsidian-vault" },
+  { name: "a-project", visibility: "PRIVATE", primaryLanguage: { name: "Shell" }, pushedAt: "2026-12-23T02:45:58Z", url: "https://github.com/1Samuel7/a-project" },
+  { name: "another-project", visibility: "PRIVATE", primaryLanguage: null, pushedAt: "2026-12-23T01:13:02Z", url: "https://github.com/1Samuel7/another-project" },
   { name: "pungitore-workspace", visibility: "PRIVATE", primaryLanguage: { name: "JavaScript" }, pushedAt: "2026-12-19T03:39:17Z", url: "https://github.com/1Samuel7/pungitore-workspace" },
-  { name: "InvestMe", visibility: "PRIVATE", primaryLanguage: { name: "HTML" }, pushedAt: "2026-12-14T12:42:59Z", url: "https://github.com/1Samuel7/InvestMe" },
+  { name: "a-third-project", visibility: "PRIVATE", primaryLanguage: { name: "HTML" }, pushedAt: "2026-12-14T12:42:59Z", url: "https://github.com/1Samuel7/a-third-project" },
 ]);
 
 // Whether gh can answer. The test makes it go quiet to see what the picker
@@ -254,7 +254,7 @@ const agents = [{ address: "t1", space: "s1", status: "working", title: "~/repo"
 // and the folder it sits in.
 const terminals = [
   { address: "t1", title: "Claude Code", cwd: "/repo/src", foreground: { cwd: "/repo/src" } },
-  { address: "t2", title: "samuel@covenant:/tmp", cwd: "/tmp", foreground: { cwd: "/tmp" } },
+  { address: "t2", title: "person@machine:/tmp", cwd: "/tmp", foreground: { cwd: "/tmp" } },
 ];
 
 const panes = [
@@ -265,7 +265,7 @@ const panes = [
   { pane: "p2", tab: "t2", terminal: "t2", cwd: "/other", branch: "dev", focused: false, status: "idle" },
   {
     pane: "p3", tab: "t1", terminal: "t2", cwd: "/tmp", branch: "main", focused: false, status: null,
-    title: "samuel@covenant:/tmp", program: { name: "zsh", agent: false, shell: true, icon: null, tint: true },
+    title: "person@machine:/tmp", program: { name: "zsh", agent: false, shell: true, icon: null, tint: true },
   },
 ];
 
@@ -292,56 +292,56 @@ const REPOS = {
     common: "/home/u/Downloads/PROJECTS/PungitoreWorkspace/.git",
     remote: "https://github.com/1Samuel7/pungitore-workspace.git",
   },
-  "/home/u/Downloads/PROJECTS/obsidian-vault/src": {
-    top: "/home/u/Downloads/PROJECTS/obsidian-vault",
-    common: "/home/u/Downloads/PROJECTS/obsidian-vault/.git",
-    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+  "/home/u/Downloads/PROJECTS/another-project/src": {
+    top: "/home/u/Downloads/PROJECTS/another-project",
+    common: "/home/u/Downloads/PROJECTS/another-project/.git",
+    remote: "https://github.com/1Samuel7/another-project.git",
   },
   // A checkout whose Look File is the project's own. The space works in a
   // folder inside it: the Look File is at the root of the checkout.
   "/repo-look/src": {
     top: "/repo-look",
     common: "/repo-look/.git",
-    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+    remote: "https://github.com/1Samuel7/another-project.git",
   },
   // A worktree of that checkout, on a branch that carries another Look
   // File: its own root, the repository's .git.
   "/repo-look-branch/src": {
     top: "/repo-look-branch",
     common: "/repo-look/.git",
-    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+    remote: "https://github.com/1Samuel7/another-project.git",
   },
   // A checkout whose Look File cannot be parsed.
   "/repo-broken": {
     top: "/repo-broken",
     common: "/repo-broken/.git",
-    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+    remote: "https://github.com/1Samuel7/another-project.git",
   },
   // A checkout whose Look File cannot be read.
   "/repo-unreadable": {
     top: "/repo-unreadable",
     common: "/repo-unreadable/.git",
-    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+    remote: "https://github.com/1Samuel7/another-project.git",
   },
   // A checkout with no Look File at all.
   "/repo-plain": {
     top: "/repo-plain",
     common: "/repo-plain/.git",
-    remote: "https://github.com/1Samuel7/obsidian-vault.git",
+    remote: "https://github.com/1Samuel7/another-project.git",
   },
   // "/folder-look" is in no REPOS on purpose: it is a folder that is not a
   // repository, and its Look File lives in the folder itself.
   // A checkout on the other machine.
-  "/home/marcos/PROJECTS/sanctuary": {
-    top: "/home/marcos/PROJECTS/sanctuary",
-    common: "/home/marcos/PROJECTS/sanctuary/.git",
-    remote: "https://github.com/1Samuel7/sanctuary.git",
+  "/home/u/PROJECTS/a-project": {
+    top: "/home/u/PROJECTS/a-project",
+    common: "/home/u/PROJECTS/a-project/.git",
+    remote: "https://github.com/1Samuel7/a-project.git",
   },
   // The same repository, checked out in the projects root of the other
   // machine: the machine the picker opens it on.
-  "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace": {
-    top: "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
-    common: "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace/.git",
+  "/home/u/Downloads/PROJECTS/PungitoreWorkspace": {
+    top: "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
+    common: "/home/u/Downloads/PROJECTS/PungitoreWorkspace/.git",
     remote: "https://github.com/1Samuel7/pungitore-workspace.git",
   },
 };
@@ -357,7 +357,7 @@ const LOOKS = {
   // The Look File of a folder that is not a repository: it lives in the
   // folder itself.
   "/folder-look/.pungitore/look.json": '{"color":"#b0895c","icon":"📦"}',
-  "/home/marcos/PROJECTS/sanctuary/.pungitore/look.json": '{"color":"#d9649a","icon":"🌊"}',
+  "/home/u/PROJECTS/a-project/.pungitore/look.json": '{"color":"#d9649a","icon":"🌊"}',
 };
 
 // The Look Files that cannot be read: the cat fails on them.
@@ -416,15 +416,15 @@ let corePid = 4242;
 // its projects root, the checkout an open space stands in, the clone it would
 // make, or the folder that is taken by something else.
 //
-// The mock machine holds sanctuary and pungitore-workspace in its projects
-// root; obsidian-vault is not there yet.
+// The mock machine holds a-project and pungitore-workspace in its projects
+// root; another-project is not there yet.
 function placeOutput(repo, options, folders = []) {
   const name = String(repo ?? "").split("/").pop();
-  const root = options?.on ? "/home/marcos/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
+  const root = options?.on ? "/home/u/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
   // The projects root comes first: it is the one the repository belongs to.
-  if (name === "sanctuary") return `folder\t${root}/sanctuary\n`;
+  if (name === "a-project") return `folder\t${root}/a-project\n`;
   if (name === "pungitore-workspace") return `folder\t${root}/PungitoreWorkspace\n`;
-  if (String(name).toLowerCase() === "investme") return `taken\t${root}/${name}\n`;
+  if (String(name).toLowerCase() === "a-third-project") return `taken\t${root}/${name}\n`;
   // It is not in the projects root: an open space that stands in the
   // checkout is the checkout.
   for (const f of folders) {
@@ -667,10 +667,10 @@ const mockHerdr = {
       const script = String(args?.[1] ?? "");
       const asked = /\[\s*-e\s*"\$root\/([A-Za-z0-9._-]+)"\s*\]/.exec(script)?.[1] ?? "";
       // Another machine has another home, and its own projects.
-      const away = options?.on ? "/home/marcos/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
+      const away = options?.on ? "/home/u/Downloads/PROJECTS" : "/home/u/Downloads/PROJECTS";
       const lines = [`root\t${away}`];
-      if (asked === "sanctuary") {
-        lines.push(`repo\t${away}/sanctuary\thttps://github.com/1Samuel7/sanctuary.git`);
+      if (asked === "a-project") {
+        lines.push(`repo\t${away}/a-project\thttps://github.com/1Samuel7/a-project.git`);
       }
       if (asked === "pungitore-workspace") {
         lines.push(`repo\t${away}/PungitoreWorkspace\thttps://github.com/1Samuel7/pungitore-workspace.git`);
@@ -2034,7 +2034,7 @@ try {
   );
   check(
     "the list shows the repositories",
-    listShown.includes("sanctuary") && listShown.includes("obsidian-vault"),
+    listShown.includes("a-project") && listShown.includes("another-project"),
     listShown.join(" | ").slice(0, 200),
   );
   check("the list shows the language", listShown.includes("Shell"), listShown.join(" | ").slice(0, 200));
@@ -2045,18 +2045,18 @@ try {
   );
   check(
     "the newest repository comes first",
-    listShown.indexOf("sanctuary") < listShown.indexOf("obsidian-vault"),
+    listShown.indexOf("a-project") < listShown.indexOf("another-project"),
     listShown.join(" | ").slice(0, 200),
   );
 
   // The search filters the list by name.
-  picker.search.set_value("obsidian");
+  picker.search.set_value("another");
   const filterBefore = TEXT.length;
   picker.render(cx);
   const filtered = TEXT.slice(filterBefore);
   check(
     "the search filters the list",
-    filtered.includes("obsidian-vault") && !filtered.includes("sanctuary"),
+    filtered.includes("another-project") && !filtered.includes("a-project"),
     filtered.join(" | ").slice(0, 200),
   );
 
@@ -2101,17 +2101,17 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 20));
   check(
     "the space is made where the checkout is",
-    calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/sanctuary"),
+    calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/a-project"),
     JSON.stringify(calls.run),
   );
   check(
     "the space is named after the repository",
-    calls.run.some((c) => c.name === "space.new" && c.args.name === "sanctuary"),
+    calls.run.some((c) => c.name === "space.new" && c.args.name === "a-project"),
     JSON.stringify(calls.run),
   );
   check(
     "the script is not asked to clone what is already there",
-    !calls.run.some((c) => c.name === "space.new" && c.args.folder && !c.args.folder.includes("sanctuary")),
+    !calls.run.some((c) => c.name === "space.new" && c.args.folder && !c.args.folder.includes("a-project")),
     JSON.stringify(calls.run),
   );
   check("the dialog closes once the space is made", calls.closed.includes("ov6"), JSON.stringify(calls.closed));
@@ -2122,14 +2122,14 @@ try {
   check(
     "the script is asked with the owner and the name",
     calls.exec.some(
-      (c) => (c.args ?? []).some((a) => String(a).includes("place.sh")) && c.args.includes("1Samuel7/obsidian-vault"),
+      (c) => (c.args ?? []).some((a) => String(a).includes("place.sh")) && c.args.includes("1Samuel7/another-project"),
     ),
     JSON.stringify(calls.exec.map((c) => [c.command, c.args])),
   );
   check(
     "the space points at the clone",
     calls.run.some(
-      (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/obsidian-vault",
+      (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/another-project",
     ),
     JSON.stringify(calls.run),
   );
@@ -2170,7 +2170,7 @@ try {
   const taken = TEXT.slice(takenBefore);
   check(
     "a folder that is not the repository is not cloned over",
-    !calls.run.some((c) => c.name === "space.new" && c.args.name === "InvestMe"),
+    !calls.run.some((c) => c.name === "space.new" && c.args.name === "a-third-project"),
     JSON.stringify(calls.run),
   );
   check(
@@ -2219,13 +2219,13 @@ try {
   // brought to the front, and nothing is cloned.
   spaces.push({
     id: "s5",
-    name: "obsidian-vault",
-    folder: "/home/u/Downloads/PROJECTS/obsidian-vault/src",
+    name: "another-project",
+    folder: "/home/u/Downloads/PROJECTS/another-project/src",
     machine: null,
     active: false,
     tabs: [],
   });
-  const madeVault = calls.run.filter((c) => c.name === "space.new" && c.args.name === "obsidian-vault").length;
+  const madeVault = calls.run.filter((c) => c.name === "space.new" && c.args.name === "another-project").length;
   click(1, false)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   check(
@@ -2235,7 +2235,7 @@ try {
   );
   check(
     "and the repository is not cloned a second time",
-    calls.run.filter((c) => c.name === "space.new" && c.args.name === "obsidian-vault").length === madeVault,
+    calls.run.filter((c) => c.name === "space.new" && c.args.name === "another-project").length === madeVault,
     JSON.stringify(calls.run),
   );
 
@@ -2298,7 +2298,7 @@ try {
       (c) =>
         c.name === "space.new" &&
         c.args.machine === "desktop" &&
-        c.args.folder === "/home/marcos/Downloads/PROJECTS/sanctuary",
+        c.args.folder === "/home/u/Downloads/PROJECTS/a-project",
     ),
     JSON.stringify(calls.run),
   );
@@ -2369,7 +2369,7 @@ try {
     active: false, tabs: [],
   });
   spaces.push({
-    id: "s13", name: "sanctuary", folder: "/home/marcos/PROJECTS/sanctuary", machine: "desktop",
+    id: "s13", name: "a-project", folder: "/home/u/PROJECTS/a-project", machine: "desktop",
     active: false, tabs: [],
   });
   spaces.push({
@@ -2504,8 +2504,8 @@ try {
   );
   check(
     "the derived colour is not used when the file holds one",
-    published.s8 !== colour("obsidian-vault"),
-    `${published.s8} and ${colour("obsidian-vault")}`,
+    published.s8 !== colour("another-project"),
+    `${published.s8} and ${colour("another-project")}`,
   );
   check(
     "the Look File is read at the root of the checkout",
@@ -2533,7 +2533,7 @@ try {
   // A project with no Look File wears the derived colour.
   check(
     "a project with no Look File wears the derived colour",
-    published.s9 === colour("obsidian-vault"),
+    published.s9 === colour("another-project"),
     JSON.stringify(published),
   );
 
@@ -2541,12 +2541,12 @@ try {
   // the derived colour too: a bad file never leaves a space without one.
   check(
     "a Look File that cannot be parsed wears the derived colour",
-    published.s10 === colour("obsidian-vault"),
+    published.s10 === colour("another-project"),
     JSON.stringify(published),
   );
   check(
     "a Look File that cannot be read wears the derived colour",
-    published.s11 === colour("obsidian-vault"),
+    published.s11 === colour("another-project"),
     JSON.stringify(published),
   );
   check(
@@ -2602,7 +2602,7 @@ try {
     readLook.some(
       (c) =>
         c.options?.on === "desktop" &&
-        (c.args ?? []).includes("/home/marcos/PROJECTS/sanctuary/.pungitore/look.json"),
+        (c.args ?? []).includes("/home/u/PROJECTS/a-project/.pungitore/look.json"),
     ),
     JSON.stringify(readLook.map((c) => [c.args, c.options])),
   );
@@ -2618,8 +2618,8 @@ try {
   );
   check(
     "the colour it wears is the one that machine holds, not one derived here",
-    published.s13 === "#d9649a" && published.s13 !== colour("sanctuary"),
-    JSON.stringify([published.s13, colour("sanctuary")]),
+    published.s13 === "#d9649a" && published.s13 !== colour("a-project"),
+    JSON.stringify([published.s13, colour("a-project")]),
   );
 
   // The tabs and the pane header draw the same colour, out of the same key.
@@ -2679,7 +2679,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 20));
 
   const madeSpace = spaces.find(
-    (s) => s.machine === "desktop" && s.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+    (s) => s.machine === "desktop" && s.folder === "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
   );
   check(
     "the picker makes the space where the checkout is",
@@ -2726,7 +2726,7 @@ try {
       (c) =>
         c.command === "cat" &&
         c.options?.on === "desktop" &&
-        String((c.args ?? [])[0]).startsWith("/home/marcos/Downloads/PROJECTS/PungitoreWorkspace"),
+        String((c.args ?? [])[0]).startsWith("/home/u/Downloads/PROJECTS/PungitoreWorkspace"),
     ),
     JSON.stringify(calls.exec.filter((c) => c.command === "cat").map((c) => [c.args, c.options])),
   );
@@ -2744,7 +2744,7 @@ try {
   // The repository is opened again: the space that is already open is
   // brought to the front, and no second space is made for it.
   const openedBefore = calls.run.filter(
-    (c) => c.name === "space.new" && c.args.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+    (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
   ).length;
   openRow(2)({}, cx);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -2756,7 +2756,7 @@ try {
   check(
     "and no second space is made for it",
     calls.run.filter(
-      (c) => c.name === "space.new" && c.args.folder === "/home/marcos/Downloads/PROJECTS/PungitoreWorkspace",
+      (c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/PungitoreWorkspace",
     ).length === openedBefore,
     JSON.stringify(calls.run.filter((c) => c.name === "space.new")),
   );
@@ -3030,7 +3030,7 @@ try {
   };
   const sessShell = {
     address: "t9",
-    title: "samuel@covenant:/repo/src",
+    title: "person@machine:/repo/src",
     cwd: "/repo/src",
     state: "live",
     labels: { "herdr.space": "sp9", "herdr.tab": "tb9" },
@@ -3157,7 +3157,7 @@ try {
   terminals.length = 0;
   terminals.push(
     { address: "t1", title: "Claude Code", cwd: "/repo/src", foreground: { cwd: "/repo/src" } },
-    { address: "t2", title: "samuel@covenant:/tmp", cwd: "/tmp", foreground: { cwd: "/tmp" } },
+    { address: "t2", title: "person@machine:/tmp", cwd: "/tmp", foreground: { cwd: "/tmp" } },
   );
 } finally {
   rmSync(root, { recursive: true, force: true });

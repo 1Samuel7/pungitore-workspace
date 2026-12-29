@@ -222,3 +222,22 @@ _Avoid_: session map, state file, save file
 A conversation put back into its terminal after the machine came back: the same
 conversation, continued where it was left, in the same folder.
 _Avoid_: restored session, recovered chat, reloaded tab
+
+**Bootstrap**:
+The script that puts the workflow on a machine — `install-workflow.sh` — in one
+command, asking only for what cannot be known in advance: the key of the plan.
+The Bootstrap installs the plugins, the rules, the profiles and the settings,
+and keeps a copy of what was there before.
+_Avoid_: installer, setup wizard, init script
+
+**Shared Key**:
+The one key of the plan that several people use. It lives in each machine's own
+settings and in no repository, and the Bootstrap asks for it because a secret
+in a public repository is a secret that is already burnt.
+_Avoid_: master key, team key, shared token
+
+**Update Check**:
+The moment a session opens and the workflow asks the repository whether it has
+something newer than what is installed. It is throttled, it is silent when
+there is nothing to say, and it installs what is behind on its own.
+_Avoid_: auto-update, sync, refresh

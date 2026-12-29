@@ -88,7 +88,7 @@ when the machine comes up again (ADR-0056).
 - **The address is what ties a terminal to its conversation.** The core
   revives a lost terminal with the same address, so the ledger's key is the
   address and not the title: the title is lost with the terminal and comes
-  back as `samuel@host:folder`.
+  back as `person@host:folder`.
 - **The shell has to be up before the command is typed.** A terminal that has
   just been revived is still starting its shell; the mod waits for a shell it
   can see and types then.

@@ -1,0 +1,17 @@
+[Unit]
+Description=Proxy saneador para el gateway de MiniMax
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I @PROXY@ 8799
+Restart=always
+RestartSec=2
+Environment=ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=default.target

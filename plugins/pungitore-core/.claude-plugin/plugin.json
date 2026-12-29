@@ -1,6 +1,6 @@
 {
   "name": "pungitore-core",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The guided development lifecycle: orientation commands, the to-do tool, the global rules and the four Hard Rules.",
   "author": {
     "name": "Marcos Nicolas Pungitore"
@@ -18,7 +18,8 @@
     "./commands/next.md",
     "./commands/status.md",
     "./commands/hard-rules.md",
-    "./commands/what-now.md"
+    "./commands/what-now.md",
+    "./commands/update.md"
   ],
   "agents": [
     "./agents/reviewer.md",

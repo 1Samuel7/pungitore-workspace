@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# cc — lanza Claude Code con un perfil de modelo de ~/.claude/profiles.json
+#
+#   cc              perfil por defecto (Flash, esfuerzo high)
+#   cc m4           perfil "m4"  (modelo, esfuerzo y ventana de contexto)
+#   cc list         lista los perfiles
+#
+# El perfil se pasa con --model, --effort y --autocompact, que mandan sobre
+# los ajustes de ~/.claude/settings.json. Nada se escribe en esa config.
+set -euo pipefail
+
+PROFILES="${CC_PROFILES:-$HOME/.claude/profiles.json}"
+
+if [[ ! -f "$PROFILES" ]]; then
+  echo "cc: no encuentro $PROFILES" >&2
+  exit 1
+fi
+
+want="${1:-}"
+if [[ "$want" == "list" ]]; then
+  python3 - "$PROFILES" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(f"{'perfil':10} {'modelo':22} {'esfuerzo':9} {'ventana':9} {'$/M in':8} {'$/M out':8}")
+for p in d["profiles"]:
+    pr = p.get("price", {})
+    print(f"{p['id']:10} {p['model']:22} {p['effort']:9} {p['window']:>7} {pr.get('in', 0):>7.2f} {pr.get('out', 0):>7.2f}")
+    print(f"           {p.get('use', '')}")
+PY
+  exit 0
+fi
+
+read -r MODEL EFFORT WINDOW <<<"$(python3 - "$PROFILES" "${want}" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+want = sys.argv[2] if len(sys.argv) > 2 else ""
+profs = d["profiles"]
+if want:
+    hit = [p for p in profs if p["id"] == want]
+    if not hit:
+        ids = ", ".join(p["id"] for p in profs)
+        sys.exit(f"cc: perfil desconocido '{want}'. Disponibles: {ids}")
+    p = hit[0]
+else:
+    p = profs[0]
+print(p["model"], p["effort"], p["window"])
+PY
+)"
+
+exec claude --model "$MODEL" --effort "$EFFORT" --autocompact "$WINDOW"

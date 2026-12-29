@@ -52,7 +52,7 @@ function machine(answer) {
 
 console.log("the name of a repository");
 
-check("a plain name is kept", safeName("sanctuary") === "sanctuary", safeName("sanctuary"));
+check("a plain name is kept", safeName("a-project") === "a-project", safeName("a-project"));
 check("a name with a dash is kept", safeName("pungitore-workspace") === "pungitore-workspace", "");
 check("a name with a dot is kept", safeName("archive.v2") === "archive.v2", "");
 check("a name with a space is not", safeName("two words") === "", safeName("two words"));
@@ -66,7 +66,7 @@ check("no name at all is not a name", safeName(undefined) === "", "");
 
 console.log("a value said to a shell");
 
-check("a plain value is quoted", shellQuote("sanctuary") === "'sanctuary'", shellQuote("sanctuary"));
+check("a plain value is quoted", shellQuote("a-project") === "'a-project'", shellQuote("a-project"));
 check(
   "a space is kept inside the quotes",
   shellQuote("/home/u/My Projects") === "'/home/u/My Projects'",
@@ -127,13 +127,13 @@ check("an answer that is not json is said as an error", broken.error === "gh", J
 console.log("where the repository lands");
 
 const asked = [];
-const local = machine("folder\t/home/u/Downloads/PROJECTS/sanctuary\n");
+const local = machine("folder\t/home/u/Downloads/PROJECTS/a-project\n");
 const answer = await placeRepository(
   async (params) => {
     asked.push(params);
-    return { code: 0, stdout: "folder\t/home/u/Downloads/PROJECTS/sanctuary\n" };
+    return { code: 0, stdout: "folder\t/home/u/Downloads/PROJECTS/a-project\n" };
   },
-  "sanctuary",
+  "a-project",
   null,
   ["/home/u/Downloads/PROJECTS/other"],
 );
@@ -144,35 +144,35 @@ check(
 );
 check(
   "the name and the folders of the open spaces are said",
-  asked[0].argv.includes("sanctuary") && asked[0].argv.includes("/home/u/Downloads/PROJECTS/other"),
+  asked[0].argv.includes("a-project") && asked[0].argv.includes("/home/u/Downloads/PROJECTS/other"),
   JSON.stringify(asked[0]),
 );
-check("the folder is the answer", answer.folder === "/home/u/Downloads/PROJECTS/sanctuary", JSON.stringify(answer));
+check("the folder is the answer", answer.folder === "/home/u/Downloads/PROJECTS/a-project", JSON.stringify(answer));
 
 const taken = await placeRepository(
-  async () => ({ code: 0, stdout: "taken\t/home/u/Downloads/PROJECTS/InvestMe\n" }),
-  "InvestMe",
+  async () => ({ code: 0, stdout: "taken\t/home/u/Downloads/PROJECTS/a-third-project\n" }),
+  "a-third-project",
   null,
 );
 check("a folder that is taken is said", taken.error === "taken", JSON.stringify(taken));
 
 const noGh = await placeRepository(
   async () => ({ code: 0, stdout: "error\tmissing-gh\n" }),
-  "sanctuary",
+  "a-project",
   null,
 );
 check("a machine without gh is said", noGh.error === "missing-gh", JSON.stringify(noGh));
 
 const noClone = await placeRepository(
   async () => ({ code: 0, stdout: "error\tclone\n" }),
-  "sanctuary",
+  "a-project",
   null,
 );
 check("a clone that failed is said", noClone.error === "clone", JSON.stringify(noClone));
 
 const nonsense = await placeRepository(
   async () => ({ code: 0, stdout: "nothing at all\n" }),
-  "sanctuary",
+  "a-project",
   null,
 );
 check("an answer that says nothing is said as an error", nonsense.error === "scan", JSON.stringify(nonsense));
@@ -188,11 +188,11 @@ const remote = [];
 const away = await placeRepository(
   async (params) => {
     remote.push(params);
-    return { code: 0, stdout: "folder\t/home/marcos/Downloads/PROJECTS/sanctuary\n" };
+    return { code: 0, stdout: "folder\t/home/u/Downloads/PROJECTS/a-project\n" };
   },
-  "sanctuary",
+  "a-project",
   "desktop",
-  ["/home/marcos/Downloads/PROJECTS/other"],
+  ["/home/u/Downloads/PROJECTS/other"],
 );
 check("the other machine is asked", remote[0].on === "desktop", JSON.stringify(remote[0]));
 check(
@@ -202,14 +202,14 @@ check(
 );
 check(
   "the name and the folders are said to the shell",
-  remote[0].line.includes("'sanctuary'") &&
-    remote[0].line.includes("'/home/marcos/Downloads/PROJECTS/other'"),
+  remote[0].line.includes("'a-project'") &&
+    remote[0].line.includes("'/home/u/Downloads/PROJECTS/other'"),
   remote[0].line,
 );
-check("the folder is the answer", away.folder === "/home/marcos/Downloads/PROJECTS/sanctuary", JSON.stringify(away));
+check("the folder is the answer", away.folder === "/home/u/Downloads/PROJECTS/a-project", JSON.stringify(away));
 
-const line = remoteLine(["sanctuary", "/home/u/My Projects"]);
-check("the line ends with the folders", line.endsWith("'sanctuary' '/home/u/My Projects'; done; exit 1"), line);
+const line = remoteLine(["a-project", "/home/u/My Projects"]);
+check("the line ends with the folders", line.endsWith("'a-project' '/home/u/My Projects'; done; exit 1"), line);
 
 // --- the spaces that are already open ---------------------------------------
 
@@ -218,8 +218,8 @@ console.log("the spaces that are already open");
 const terminals = [
   {
     address: "t1",
-    cwd: "/home/u/Downloads/PROJECTS/sanctuary",
-    foreground: { cwd: "/home/u/Downloads/PROJECTS/sanctuary" },
+    cwd: "/home/u/Downloads/PROJECTS/a-project",
+    foreground: { cwd: "/home/u/Downloads/PROJECTS/a-project" },
     labels: { "herdr.space": "sp1" },
   },
   {
@@ -235,7 +235,7 @@ const open = spacesOf(terminals);
 check("the spaces are told", open.size === 2, JSON.stringify([...open]));
 check(
   "a folder is the space it is in",
-  open.get("/home/u/Downloads/PROJECTS/sanctuary") === "sp1",
+  open.get("/home/u/Downloads/PROJECTS/a-project") === "sp1",
   JSON.stringify([...open]),
 );
 check(
@@ -244,7 +244,7 @@ check(
   JSON.stringify([...open]),
 );
 
-const known = spaceFor(open, "/home/u/Downloads/PROJECTS/sanctuary");
+const known = spaceFor(open, "/home/u/Downloads/PROJECTS/a-project");
 check("the space of the checkout is found", known && known.id === "sp1", JSON.stringify(known));
 
 const inside = spaceFor(open, "/home/u/Downloads/PROJECTS");
@@ -254,7 +254,7 @@ check(
   JSON.stringify(inside),
 );
 
-const none = spaceFor(open, "/home/u/Downloads/PROJECTS/InvestMe");
+const none = spaceFor(open, "/home/u/Downloads/PROJECTS/a-third-project");
 check("a repository that is not open has no space", none === null, JSON.stringify(none));
 
 if (failures) {

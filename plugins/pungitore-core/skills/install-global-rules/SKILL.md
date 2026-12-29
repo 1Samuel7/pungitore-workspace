@@ -11,71 +11,32 @@ A plugin cannot ship rules — Claude Code's plugin manifest has no `rules` key 
 this skill writes them into `~/.claude/rules/`, where they apply to every project
 on this machine.
 
-Write exactly three files, overwriting what is there. Tell the user which files you
-wrote and nothing else.
+The bodies live in the plugin, in `assets/rules/`. The skill does not carry a
+second copy of them: it runs the script that copies them, so the text the
+person reads and the text the machine writes can never drift apart.
 
-## `~/.claude/rules/pungitore-workflow.md`
+Run it:
 
-```markdown
-# Workflow
-
-This machine works through one lifecycle:
-grill → to-spec → to-tickets → tdd → code-review → retro → learn.
-
-- `/pungitore-core:start` — where the work stands and what to do first.
-- `/pungitore-core:next` — the single next action.
-- `/pungitore-core:status` — the current state, without advice.
-- `/pungitore-core:hard-rules` — which Hard Rules are on.
-
-Use `/mattpocock-skills:grill-with-docs` when a decision should end up as ADRs
-and glossary terms, `/mattpocock-skills:to-spec`, `/mattpocock-skills:to-tickets`,
-`/mattpocock-skills:tdd`, `/mattpocock-skills:code-review` and
-`/mattpocock-skills:retro` for the stages after it.
-
-Decide before building. A decision that changes the design gets an ADR in
-`docs/adr/`, numbered sequentially, one paragraph, in the past tense: what was
-decided and why. A new term gets a line in `GLOSSARY.md`.
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/install-global-rules.sh"
 ```
 
-## `~/.claude/rules/pungitore-verify.md`
+The script writes four files, overwriting what is there:
 
-```markdown
-# Verify before reporting done
+| File | What it says |
+|---|---|
+| `~/.claude/rules/pungitore-workflow.md` | the lifecycle, and which command belongs to each stage |
+| `~/.claude/rules/pungitore-verify.md` | what has to be verified before a turn ends |
+| `~/.claude/rules/pungitore-todo.md` | that `TODO.md` is changed through the to-do tool |
+| `~/.claude/rules/git-workflow.md` | when git may act on its own, and when it has to ask |
 
-Before ending a turn that changed code, run the project's verify command —
-typecheck first, then tests — and report the result.
-
-The project's own command is discovered from `.pungitore/verify.sh`, then
-`package.json`, `Makefile`, `justfile`, `pytest`, `cargo`, `go`. To name your own,
-put it in `.pungitore/verify.sh` at the repository root.
-
-If verification fails, fix it before saying the work is done. If it fails for a
-reason unrelated to your change, say so plainly and say what you ran instead.
-```
-
-## `~/.claude/rules/pungitore-todo.md`
-
-```markdown
-# To-dos
-
-`TODO.md` in the repository root is the source of truth for outstanding work.
-
-Change it through the to-do tool, never by hand — a direct edit is blocked by a
-Hard Rule:
-
-    "${CLAUDE_PLUGIN_ROOT}/scripts/todo.sh" add "<what remains>"
-    "${CLAUDE_PLUGIN_ROOT}/scripts/todo.sh" done "<what is finished>"
-    "${CLAUDE_PLUGIN_ROOT}/scripts/todo.sh" list
-
-Herdr's panel renders a mirror of it. The to-dos travel with the repository and
-survive Herdr being closed.
-```
+The rules of other people in that folder are left alone.
 
 ## Notes
 
-- Create `~/.claude/rules/` if it does not exist.
-- These files are safe to overwrite: they are generated from this skill, and
-  re-running the skill is how to refresh them.
-- Per-project rules belong in `<project>/.claude/rules/`. Those are written by the
-  Learning Loop, not by this skill.
+- The script is safe to run again: it is how the rules are refreshed.
+- Use `--dry-run` to see what it would write, and `--target DIR` to write them
+  somewhere else.
 - If a file was written, say so. If one could not be written, say which and why.
+- Per-project rules belong in `<project>/.claude/rules/`. Those are written by
+  the Learning Loop, not by this skill.

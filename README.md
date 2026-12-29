@@ -13,9 +13,36 @@ Designed on 2026-11-16 by grilling through *Mejores Prácticas en Claude Code*
 
 ---
 
+## Installing it on a machine
+
+The whole workflow installs with one command. It asks for the one thing it
+cannot know in advance — the key of the plan — and leaves the key in that
+machine's settings, never in this repository:
+
+```bash
+git clone https://github.com/1Samuel7/pungitore-workspace.git
+cd pungitore-workspace
+./install-workflow.sh
+```
+
+It installs the plugins, the global rules, the model profiles, the `cc`
+launcher, the settings and the local proxy. The step-by-step guide, written
+for someone who does not use git, is **[INSTALAR.md](INSTALAR.md)** (in
+Spanish).
+
+The same thing happens from inside Claude Code: open the cloned repository,
+say *"instala y configura este repo"*, and the `/install` command runs the
+same script.
+
+Once a session opens, the workflow checks whether this repository has
+something newer than what is installed, and installs it. There is nothing to
+remember and nothing to run; `/pungitore-core:update` forces it now.
+
+---
+
 ## The shape
 
-One private GitHub repository is one marketplace. It publishes three plugins:
+One GitHub repository is one marketplace. It publishes three plugins:
 
 | Plugin | Job |
 |---|---|
@@ -45,15 +72,18 @@ pungitore-workspace/                  # this repository — the marketplace and 
 ├── plugins/
 │   ├── pungitore-core/
 │   │   ├── .claude-plugin/plugin.json
-│   │   ├── commands/                 # start.md, next.md, status.md, hard-rules.md, what-now.md
+│   │   ├── commands/                 # start.md, next.md, status.md, hard-rules.md, what-now.md, update.md
 │   │   ├── skills/                   # orientation, workflow-guide, install-global-rules
 │   │   ├── agents/                   # reviewer, workspace-manager
-│   │   ├── hooks/hooks.json          # the four Hard Rules
+│   │   ├── hooks/hooks.json          # the four Hard Rules, and the Update Check
+│   │   ├── assets/rules/             # the bodies of the global rules
 │   │   ├── scripts/                  # one script per rule, plus the tools
 │   │   │   ├── guard-*.sh            # the four Hard Rules
 │   │   │   ├── _shell.py             # the reading of a command line
 │   │   │   ├── _git_commits.py       # the reading of a commit command
 │   │   │   ├── _todo_writes.py       # the reading of a write to TODO.md
+│   │   │   ├── auto-update.sh        # the Update Check
+│   │   │   ├── install-global-rules.sh # the rules into ~/.claude/rules/
 │   │   │   ├── todo.sh               # the to-do tool
 │   │   │   ├── projects.sh           # the projects under the root, ranked
 │   │   │   ├── project-seed.sh       # the evidence a to-do file could be seeded from
@@ -62,7 +92,8 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   │   │   ├── workflow-state.sh     # the facts behind the Workflow State
 │   │   │   ├── test-guards.sh        # the four Hard Rules, case by case
 │   │   │   ├── test-todo.sh          # the to-do tool, case by case
-│   │   │   └── test-projects.sh      # the facts the Manager reads, case by case
+│   │   │   ├── test-projects.sh      # the facts the Manager reads, case by case
+│   │   │   └── test-install.sh       # the install path, case by case
 │   │   └── evals/                    # claude plugin eval — the plugin measured
 │   ├── pungitore-herdr/
 │   │   ├── .claude-plugin/plugin.json
@@ -104,12 +135,21 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │       │   └── test-learning.sh      # 79 cases against the loop
 │       └── evals/                    # claude plugin eval — the loop measured
 ├── docs/
-│   ├── adr/                          # 54 decision records
+│   ├── adr/                          # 60 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
 ├── .pungitore/verify.sh             # this repository's own Verify Command
+├── .claude/commands/install.md       # what Claude runs when asked to install this repo
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
+├── tools/                            # what the Bootstrap puts on a machine
+│   ├── proxy-seguro.py              # the local proxy of the plan
+│   ├── claude-proxy.service         # the unit that starts it
+│   ├── cc                            # the launcher of the model profiles
+│   └── profiles.json                 # the model profiles
+├── install-workflow.sh               # the Bootstrap: the whole workflow, one command
 ├── install.sh                        # the setup, without the plugins
+├── pungitore-settings.json           # the shareable settings, without the key
+├── INSTALAR.md                       # the guide for a machine, in Spanish
 ├── LICENSE                           # Apache-2.0, for the whole repository
 ├── NOTICE                            # what is original and what is derived
 ├── GIT-WORKFLOW.md                   # the git rules, as they apply here
@@ -133,7 +173,7 @@ the loop closing on its own at the next Orientation Command.
 
 Two things are installed, and both come from this one repository.
 
-**The plugins.** The marketplace is private, so it needs the GitHub credential:
+**The plugins.** The marketplace is public, so no credential is needed:
 
 ```bash
 claude plugin marketplace add 1Samuel7/pungitore-workspace
@@ -141,6 +181,9 @@ claude plugin install pungitore-core@pungitore-workspace
 claude plugin install pungitore-herdr@pungitore-workspace
 claude plugin install pungitore-learning@pungitore-workspace
 ```
+
+The Bootstrap does all of it, along with the rules, the profiles and the
+settings: `./install-workflow.sh`.
 
 **The setup.** It installs the mods, the layout, the themes, the key bindings and the
 settings into Herdr's app home (`~/.config/herdr-app`, or wherever `HERDR_APP_HOME`
@@ -169,7 +212,7 @@ sessions, then name the single next action. The lifecycle is Matt Pocock's:
 grill → to-spec → to-tickets → tdd → code-review → retro → learn
 ```
 
-Work items live as GitHub Issues in this private repository; each project mirrors them
+Work items live as GitHub Issues in this repository; each project mirrors them
 into its own `TODO.md`, and Herdr's panel renders a mirror of that.
 
 State is never injected into a session automatically. You ask, or you look at the panel.
@@ -485,7 +528,7 @@ omitted.
 
 ## Measuring the plugins
 
-The unit suites (`test-guards.sh`, `test-learning.sh`) prove that the scripts do what
+The unit suites (`test-guards.sh`, `test-learning.sh`, `test-install.sh`) prove that the scripts do what
 they say. They cannot prove that a *model* behaves differently because the plugin is
 installed. `claude plugin eval` can: each Eval Case is a prompt plus graders, and every
 case is run twice — with the plugin and without it — so the report says what the plugin
@@ -518,7 +561,7 @@ prose and obvious in the numbers.
 ## Build order
 
 1. **Skeleton** — three manifests, the Matt Pocock dependency, and a successful
-   private-marketplace install at user scope. The install path has the most unknowns
+   marketplace install at user scope. The install path has the most unknowns
    and needs almost no code to prove. **Done.**
 2. **`pungitore-core`** — orientation commands, global rules install, the four Hard
    Rules. **Done.**
@@ -550,7 +593,7 @@ effort the session resolved to — and it outranks the frontmatter everywhere, s
 nested `claude` inherits it; the end-to-end harness unsets it for that reason.
 
 **`CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` added.** The machine's SSH key
-`~/.ssh/github_rsa` is a **deploy key scoped to the `sanctuary` repository**, so
+`~/.ssh/github_rsa` is a **deploy key scoped to the `a-project` repository**, so
 GitHub authenticates it and then reports "Repository not found" for anything else —
 and GitHub refuses to reuse a deploy key across repositories. Claude Code probes SSH
 first on every marketplace clone, so without this it would fail the probe and fall
@@ -585,7 +628,7 @@ sequence.
 ## Documents
 
 - [GLOSSARY.md](./GLOSSARY.md) — the vocabulary
-- [docs/adr/](./docs/adr/) — fifty-four decision records
+- [docs/adr/](./docs/adr/) — sixty decision records
 - [docs/deferred-tools.md](./docs/deferred-tools.md) — what we chose not to install, and
   the condition that would change each answer
 - [docs/herdr-setup.md](./docs/herdr-setup.md) — the Herdr setup: the mods, the layout, the themes, the keys
