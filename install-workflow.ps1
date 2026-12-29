@@ -86,6 +86,23 @@ function Refresh-Path {
     $env:Path = "$machine;$user"
 }
 
+# A directory on the PATH of the person, for good: the PATH of the registry,
+# not only the one of this process. The native installer of Claude Code
+# installs itself and tells the person to add the folder by hand; this does
+# it for them.
+function Add-ToPath ($directory) {
+    if (-not $directory) { return }
+    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @($user -split ';' | Where-Object { $_ })
+    if ($parts -notcontains $directory) {
+        [Environment]::SetEnvironmentVariable('Path', (($parts + $directory) -join ';'), 'User')
+        Ok "$directory se anadio al PATH"
+    }
+    if (($env:Path -split ';') -notcontains $directory) {
+        $env:Path = "$env:Path;$directory"
+    }
+}
+
 Say 'Pungitore - instalar el workflow'
 Say '============================='
 Say ''
@@ -167,6 +184,14 @@ if (-not (Find-Program 'claude')) {
         # the variables of this script; in a process of its own it does not.
         & powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
         Refresh-Path
+        if (-not (Find-Program 'claude')) {
+            # The native installer leaves itself out of the PATH and says so.
+            # It is where it always puts itself; we put that on the PATH.
+            $native = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+            if (Test-Path $native) {
+                Add-ToPath (Split-Path -Parent $native)
+            }
+        }
         if (-not (Find-Program 'claude')) {
             Die 'Claude Code no quedo instalado. Se instala con: irm https://claude.ai/install.ps1 | iex'
         }
