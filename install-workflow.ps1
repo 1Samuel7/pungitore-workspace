@@ -162,7 +162,10 @@ if (Find-Program 'node') {
 if (-not (Find-Program 'claude')) {
     Warn 'claude no esta'
     if (-not $DryRun -and (Ask-Yes 'Lo instalo ahora? (necesita internet)')) {
-        Invoke-RestMethod 'https://claude.ai/install.ps1' | Invoke-Expression
+        # In its own process. The official installer is a script with a
+        # parameter named Target, and run inside this scope it collides with
+        # the variables of this script; in a process of its own it does not.
+        & powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
         Refresh-Path
         if (-not (Find-Program 'claude')) {
             Die 'Claude Code no quedo instalado. Se instala con: irm https://claude.ai/install.ps1 | iex'
@@ -342,10 +345,10 @@ if ($DryRun) {
 
     # The launcher goes next to claude, so it is on the PATH wherever claude is.
     $claude = Find-Program 'claude'
-    $target = if ($claude) { Split-Path -Parent $claude } else { Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps' }
-    if (-not (Test-Path $target)) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
-    Copy-Item -LiteralPath (Join-Path $Repo 'tools\cc.cmd') -Destination (Join-Path $target 'cc.cmd') -Force
-    Ok "el comando cc: $(Join-Path $target 'cc.cmd')"
+    $launcherDir = if ($claude) { Split-Path -Parent $claude } else { Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps' }
+    if (-not (Test-Path $launcherDir)) { New-Item -ItemType Directory -Path $launcherDir -Force | Out-Null }
+    Copy-Item -LiteralPath (Join-Path $Repo 'tools\cc.cmd') -Destination (Join-Path $launcherDir 'cc.cmd') -Force
+    Ok "el comando cc: $(Join-Path $launcherDir 'cc.cmd')"
 }
 
 # ------------------------------------------------------------ the proxy
