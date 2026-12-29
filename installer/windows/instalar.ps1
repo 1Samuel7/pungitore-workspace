@@ -48,7 +48,6 @@ if (-not $Payload) { $Payload = (Get-Location).Path }
 # ------------------------------------------------------------------ the log
 
 $script:LogPath = Join-Path ([System.IO.Path]::GetTempPath()) ("pungitore-instalacion-{0}.log" -f (Get-Random))
-$script:LogTail = New-Object System.Collections.Generic.List[string]
 
 function Say ($text) { Write-Host $text }
 function Ok   ($text) { Write-Host "   $text" }
