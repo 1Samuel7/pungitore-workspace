@@ -198,6 +198,26 @@ if ($marketplaces -match [regex]::Escape("GitHub ($RepoSlug)")) {
     }
 }
 
+# The marketplace the dependency comes from. `pungitore-core` declares
+# `mattpocock-skills@claude-plugins-official`, and a plugin whose dependency
+# is not in a marketplace that is added cannot be installed. On a machine
+# that has never had a plugin, that marketplace is not there yet.
+$officialMarketplace = 'claude-plugins-official'
+$officialRepo = "anthropics/$officialMarketplace"
+
+$marketplaces = & claude plugin marketplace list 2>&1 | Out-String
+if ($marketplaces -match [regex]::Escape($officialMarketplace)) {
+    Ok "el mercado $officialMarketplace ya esta"
+} else {
+    if ($DryRun) {
+        Ok "would run: claude plugin marketplace add $officialRepo"
+    } else {
+        & claude plugin marketplace add $officialRepo | Out-Null
+        if ($LASTEXITCODE -ne 0) { Die "no se pudo anadir el mercado $officialRepo, del que depende pungitore-core" }
+        Ok "mercado anadido: $officialRepo (de donde viene la dependencia)"
+    }
+}
+
 # -------------------------------------------------------- the plugins
 
 Step 'Los plugins'
@@ -213,7 +233,18 @@ function Install-Plugin ($name) {
         return
     }
     & claude plugin install "$name@$Marketplace" -y | Out-Null
-    if ($LASTEXITCODE -eq 0) { Ok "$name instalado" } else { Warn "$name no se pudo instalar" }
+    if ($LASTEXITCODE -eq 0) {
+        Ok "$name instalado"
+        return
+    }
+    # The CLI can end with a complaint - an option of the plugin that is not
+    # set yet - and still have installed it. What says the truth is the list.
+    $list = & claude plugin list 2>&1 | Out-String
+    if ($list -match [regex]::Escape("$name@$Marketplace")) {
+        Ok "$name instalado"
+    } else {
+        Warn "$name no se pudo instalar"
+    }
 }
 
 Install-Plugin 'pungitore-core'

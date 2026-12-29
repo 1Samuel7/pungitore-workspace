@@ -162,6 +162,23 @@ else
   ok "mercado añadido: $REPO"
 fi
 
+# The marketplace the dependency comes from. `pungitore-core` declares
+# `mattpocock-skills@claude-plugins-official`, and a plugin whose dependency
+# is not in a marketplace that is added cannot be installed. On a machine
+# that has never had a plugin, that marketplace is not there yet.
+OFFICIAL_MARKETPLACE="claude-plugins-official"
+OFFICIAL_REPO="anthropics/$OFFICIAL_MARKETPLACE"
+
+if claude plugin marketplace list 2>/dev/null | grep -q "$OFFICIAL_MARKETPLACE"; then
+  ok "el mercado $OFFICIAL_MARKETPLACE ya esta"
+else
+  if run claude plugin marketplace add "$OFFICIAL_REPO"; then
+    ok "mercado anadido: $OFFICIAL_REPO (de donde viene la dependencia)"
+  else
+    die "no se pudo anadir el mercado $OFFICIAL_REPO, del que depende pungitore-core"
+  fi
+fi
+
 # ----------------------------------------------------------------- the plugins
 
 step "Los plugins"
@@ -178,10 +195,16 @@ install_plugin() {
   fi
   if claude plugin install "$name@$MARKETPLACE" -y >/dev/null 2>&1; then
     ok "$name instalado"
-  else
-    warn "$name no se pudo instalar"
-    return 1
+    return 0
   fi
+  # The CLI can end with a complaint — an option of the plugin that is not
+  # set yet — and still have installed it. What says the truth is the list.
+  if claude plugin list 2>/dev/null | grep -q "$name@$MARKETPLACE"; then
+    ok "$name instalado"
+    return 0
+  fi
+  warn "$name no se pudo instalar"
+  return 1
 }
 
 install_plugin "pungitore-core"
