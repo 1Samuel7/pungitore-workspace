@@ -56,20 +56,31 @@ Check $claude 'claude esta instalado'
 if ($claude) { Write-Host "       $claude" }
 
 Head 'Los plugins'
-$list = & claude plugin list --json 2>$null | Out-String
-$installed = @()
-if ($list) {
-    try { $installed = (ConvertFrom-Json $list) } catch { $installed = @() }
-}
-$names = @($installed | ForEach-Object { $_.id })
+# The text of the list, not its JSON: the JSON comes with a byte order mark
+# that Windows PowerShell does not always read, and the names are in the
+# text anyway.
+$listText = (& claude plugin list 2>&1 | Out-String)
 foreach ($plugin in @("pungitore-core@$Marketplace", "pungitore-learning@$Marketplace")) {
-    Check ($names -contains $plugin) "$plugin esta instalado"
+    Check ($listText -match [regex]::Escape($plugin)) "$plugin esta instalado"
 }
 # The dependency is a plugin of its own, and it comes from another marketplace.
-Check ($names -contains 'mattpocock-skills@claude-plugins-official') 'la dependencia (mattpocock-skills) esta instalada'
+Check ($listText -match 'mattpocock-skills@claude-plugins-official') 'la dependencia (mattpocock-skills) esta instalada'
 
-$enabled = @($installed | Where-Object { $_.id -like "pungitore-*@$Marketplace" -and $_.enabled })
-Check ($enabled.Count -ge 2) 'los plugins estan habilitados'
+$listJson = (& claude plugin list --json 2>$null | Out-String).TrimStart([char]0xFEFF)
+$installed = @()
+if ($listJson) {
+    try { $installed = @(ConvertFrom-Json $listJson) } catch { $installed = @() }
+}
+if ($installed.Count -gt 0) {
+    $enabled = @($installed | Where-Object { $_.id -like "pungitore-*@$Marketplace" -and $_.enabled })
+    Check ($enabled.Count -ge 2) 'los plugins estan habilitados'
+} else {
+    Write-Host '  --   la lista en JSON no se pudo leer: el estado habilitado se comprueba en los ajustes'
+}
+if ($listText -notmatch [regex]::Escape("pungitore-core@$Marketplace")) {
+    Write-Host '       la lista fue:'
+    $listText -split "`n" | ForEach-Object { Write-Host "       $_" }
+}
 
 Head 'Las reglas globales'
 foreach ($rule in @('pungitore-workflow.md', 'pungitore-verify.md', 'pungitore-todo.md', 'git-workflow.md')) {
