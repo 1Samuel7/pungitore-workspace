@@ -1,0 +1,24 @@
+<Configuration>
+  <!--
+    Un Windows de mentira, desechable, para probar el workflow sin tocar
+    el Windows de verdad. Se abre con doble clic en este archivo.
+
+    La carpeta del host es la del repositorio en tu ordenador. Si la
+    tienes en otro sitio, edita la linea de abajo antes de abrirlo.
+  -->
+  <VGpu>Disable</VGpu>
+  <Networking>Default</Networking>
+
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>%USERPROFILE%\Downloads\pungitore-workspace</HostFolder>
+      <SandboxFolder>C:\pungitore-workspace</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+
+  <!-- Al entrar, se instala el workflow y la ventana se queda ahi para leerlo. -->
+  <LogonCommand>
+    <Command>cmd.exe /k "echo ==== Instalando el workflow ==== &amp;&amp; powershell -ExecutionPolicy Bypass -File C:\pungitore-workspace\install-workflow.ps1"</Command>
+  </LogonCommand>
+</Configuration>
