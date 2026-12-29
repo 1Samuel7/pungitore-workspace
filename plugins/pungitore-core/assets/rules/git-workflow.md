@@ -36,9 +36,9 @@ and deploy means putting the work where it really runs.
 - **Deploy.** Making the work live: installing the mods into the running
   Herdr, publishing a plugin version. Always asks.
 
-## The verbs' exceptions
+## History
 
-- **Rewriting history** (reset, rebase, force push) is never done on main.
+- Rewriting history (reset, rebase, force push) is never done on main.
 - On a branch that has not been pushed, it is free.
 - On a branch that is already pushed, it asks first.
 - A secret that reaches a commit is the exception: erasing it is not
