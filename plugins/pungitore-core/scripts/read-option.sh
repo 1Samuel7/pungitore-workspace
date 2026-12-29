@@ -15,6 +15,11 @@
 # set prints nothing and exits 0; the caller decides what an empty one means.
 set -uo pipefail
 
+# The Python of this machine: python3 on Linux, python on Windows. An
+# interpreter that is not there means the fallback is not there either, and
+# that is not a reason to fail.
+PY="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
+
 option="${1:-}"
 plugin="${2:-pungitore-core}"
 
@@ -45,7 +50,8 @@ read_with_jq() {
 }
 
 read_with_python() {
-  python3 - "$file" "$plugin" "$option" <<'PY' 2>/dev/null
+  [ -n "$PY" ] || return 0
+  "$PY" - "$file" "$plugin" "$option" <<'PY' 2>/dev/null
 import json
 import sys
 

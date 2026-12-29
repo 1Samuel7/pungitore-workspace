@@ -1,0 +1,45 @@
+{
+  "note": "The settings of the workflow, without the secret. install-workflow.sh merges this into ~/.claude/settings.json and asks for the key separately, so the key never enters this repository.",
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8799/anthropic",
+    "ANTHROPIC_MODEL": "MiniMax-M3.1-Flash",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M4",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M3.1-Flash",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "MiniMax-M3.1-Flash",
+    "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": "1"
+  },
+  "model": "MiniMax-M3.1-Flash",
+  "modelSettings": {
+    "MiniMax-M4": {
+      "autoCompactWindow": 900000
+    },
+    "MiniMax-M3": {
+      "autoCompactWindow": 500000
+    },
+    "MiniMax-M3.1-Flash": {
+      "autoCompactWindow": 300000
+    },
+    "DeepSeek-Flash": {
+      "autoCompactWindow": 900000
+    },
+    "deepseek-flash": {
+      "effortLevel": "high"
+    },
+    "minimax-m3.1-flash": {
+      "effortLevel": "medium"
+    }
+  },
+  "autoCompactWindow": 300000,
+  "pluginConfigs": {
+    "pungitore-core@pungitore-workspace": {
+      "options": {
+        "verifyBeforeEnd": true,
+        "noSecretFiles": true,
+        "noCommitToMain": true,
+        "todoMdThroughTool": true
+      }
+    }
+  },
+  "skipDangerousModePermissionPrompt": true
+}

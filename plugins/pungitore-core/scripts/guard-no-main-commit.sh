@@ -29,7 +29,7 @@ esac
 working="${CLAUDE_PROJECT_DIR:-$PWD}"
 
 # The commits in the command, and the directory each would land in.
-commits="$("$HOOK_DIR/_git_commits.py" --file "$HOOK_JSON_FILE" --cwd "$working" 2>/dev/null || true)"
+commits="$("$PY" "$HOOK_DIR/_git_commits.py" --file "$HOOK_JSON_FILE" --cwd "$working" 2>/dev/null || true)"
 
 reason=""
 while IFS= read -r repo; do

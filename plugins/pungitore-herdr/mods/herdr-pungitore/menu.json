@@ -47,6 +47,19 @@
       ]
     },
     {
+      "id": "workflow",
+      "title": "El workflow",
+      "note": "Lo que se hace con el workflow entero, y no con un proyecto.",
+      "items": [
+        {
+          "id": "core-update",
+          "label": "update",
+          "text": "/pungitore-core:update",
+          "tip": "Actualizar el workflow cuando el repositorio tiene versión nueva."
+        }
+      ]
+    },
+    {
       "id": "herdr",
       "title": "El puente a Herdr",
       "note": "Lo que la casa hace con Herdr: las sesiones, el estado y la instalación.",

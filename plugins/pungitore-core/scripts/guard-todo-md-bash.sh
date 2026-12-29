@@ -24,7 +24,7 @@ esac
 command_line="$(hook_field tool_input.command)"
 [ -n "$command_line" ] || exit 0
 
-targets="$("$HOOK_DIR/_todo_writes.py" --file "$HOOK_JSON_FILE" 2>/dev/null || true)"
+targets="$("$PY" "$HOOK_DIR/_todo_writes.py" --file "$HOOK_JSON_FILE" 2>/dev/null || true)"
 [ -n "$targets" ] || exit 0
 
 reason="The command writes TODO.md by hand. Hard Rule: TODO.md is canonical and is changed through the to-do tool, so that the mirror Herdr's panel renders stays consistent."

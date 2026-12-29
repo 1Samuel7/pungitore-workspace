@@ -17,6 +17,11 @@
 
 HOOK_FIELD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK_JSON_FILE=""
+# The Python of this machine: python3 on Linux, python on Windows. The
+# helpers are called through it rather than by their own shebang, because a
+# shebang that says python3 is a shebang that does not work everywhere.
+PY="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
+
 
 # Read stdin into the cache. Safe to call more than once; only the first call
 # reads stdin.
@@ -30,5 +35,6 @@ hook_input_init() {
 # hook_field <path> — print one field, e.g. tool_input.file_path
 hook_field() {
   [ -n "$HOOK_JSON_FILE" ] || return 0
-  "$HOOK_FIELD_DIR/_hook_input.py" --file "$HOOK_JSON_FILE" "$1" 2>/dev/null || true
+  [ -n "$PY" ] || return 0
+  "$PY" "$HOOK_FIELD_DIR/_hook_input.py" --file "$HOOK_JSON_FILE" "$1" 2>/dev/null || true
 }
