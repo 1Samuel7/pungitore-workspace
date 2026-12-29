@@ -223,7 +223,7 @@ function New-WizardWindow ($apiKeyFromFile) {
     $form.Controls.Add($groupKey)
 
     $radioFile = New-Object System.Windows.Forms.RadioButton
-    $adioFile.Name = 'radioFile'
+    $radioFile.Name = 'radioFile'
     $radioFile.Text = 'Tengo el archivo de clave (pungitore-clave.json)'
     $radioFile.AutoSize = $true
     $radioFile.Location = New-Object System.Drawing.Point(14, 22)
@@ -231,27 +231,27 @@ function New-WizardWindow ($apiKeyFromFile) {
     $groupKey.Controls.Add($radioFile)
 
     $textPath = New-Object System.Windows.Forms.TextBox
-    $extPath.Name = 'textPath'
+    $textPath.Name = 'textPath'
     $textPath.Location = New-Object System.Drawing.Point(34, 48)
     $textPath.Size = New-Object System.Drawing.Size(560, 23)
     $groupKey.Controls.Add($textPath)
 
     $buttonBrowse = New-Object System.Windows.Forms.Button
-    $uttonBrowse.Name = 'buttonBrowse'
+    $buttonBrowse.Name = 'buttonBrowse'
     $buttonBrowse.Text = 'Examinar...'
     $buttonBrowse.Location = New-Object System.Drawing.Point(602, 47)
     $buttonBrowse.Size = New-Object System.Drawing.Size(90, 25)
     $groupKey.Controls.Add($buttonBrowse)
 
     $radioType = New-Object System.Windows.Forms.RadioButton
-    $adioType.Name = 'radioType'
+    $radioType.Name = 'radioType'
     $radioType.Text = 'Escribir la clave a mano'
     $radioType.AutoSize = $true
     $radioType.Location = New-Object System.Drawing.Point(14, 84)
     $groupKey.Controls.Add($radioType)
 
     $textKey = New-Object System.Windows.Forms.TextBox
-    $extKey.Name = 'textKey'
+    $textKey.Name = 'textKey'
     $textKey.Location = New-Object System.Drawing.Point(150, 82)
     $textKey.Size = New-Object System.Drawing.Size(444, 23)
     $textKey.UseSystemPasswordChar = $true
@@ -266,7 +266,7 @@ function New-WizardWindow ($apiKeyFromFile) {
     $form.Controls.Add($groupSteps)
 
     $checkSteps = New-Object System.Windows.Forms.CheckedListBox
-    $heckSteps.Name = 'checkSteps'
+    $checkSteps.Name = 'checkSteps'
     $checkSteps.Location = New-Object System.Drawing.Point(12, 20)
     $checkSteps.Size = New-Object System.Drawing.Size(760, 88)
     $checkSteps.CheckOnClick = $false
@@ -282,7 +282,7 @@ function New-WizardWindow ($apiKeyFromFile) {
     $form.Controls.Add($labelLog)
 
     $boxLog = New-Object System.Windows.Forms.RichTextBox
-    $oxLog.Name = 'boxLog'
+    $boxLog.Name = 'boxLog'
     $boxLog.Location = New-Object System.Drawing.Point(18, 370)
     $boxLog.Size = New-Object System.Drawing.Size(784, 168)
     $boxLog.ReadOnly = $true
@@ -306,14 +306,14 @@ function New-WizardWindow ($apiKeyFromFile) {
     $form.Controls.Add($labelState)
 
     $buttonInstall = New-Object System.Windows.Forms.Button
-    $uttonInstall.Name = 'buttonInstall'
+    $buttonInstall.Name = 'buttonInstall'
     $buttonInstall.Text = 'Instalar'
     $buttonInstall.Size = New-Object System.Drawing.Size(120, 32)
     $buttonInstall.Location = New-Object System.Drawing.Point(574, 562)
     $form.Controls.Add($buttonInstall)
 
     $buttonClose = New-Object System.Windows.Forms.Button
-    $uttonClose.Name = 'buttonClose'
+    $buttonClose.Name = 'buttonClose'
     $buttonClose.Text = 'Cerrar'
     $buttonClose.Size = New-Object System.Drawing.Size(120, 32)
     $buttonClose.Location = New-Object System.Drawing.Point(700, 562)
