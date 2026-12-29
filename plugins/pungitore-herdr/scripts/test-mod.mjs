@@ -61,7 +61,7 @@ const STYLE_METHODS = [
   "absolute", "relative", "top", "bottom", "left", "right", "mt", "mr", "mx",
   "self_start", "tooltip", "mode", "flex_auto", "flex_initial",
   "content", "trigger", "open_delay", "close_delay", "anchor",
-  "items_start", "loop", "transition", "text_center", "overflow_hidden",
+  "items_start", "loop", "transition", "text_center", "overflow_hidden", "flex_grow",
   "on_window_mouse_move", "on_pinch",
 ];
 
@@ -197,7 +197,7 @@ function element(label, initialId = null) {
   return proxy;
 }
 
-const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [], picked: [], spawns: [] };
+const calls = { exec: [], run: [], notify: [], read: [], readOn: [], overlays: [], closed: [], writes: [], clones: [], files: [], clipboard: [], hc: [], picked: [], spawns: [], timers: [] };
 
 // The list of the person's repositories, as `gh` would answer it. The picker
 // reads it and nothing else: the list comes from gh, not from an API of our
@@ -421,7 +421,7 @@ let corePid = 4242;
 // make, or the folder that is taken by something else.
 //
 // The script is asked twice: `--find` only looks and says "missing" when the
-// repository is not here, and `--clone` clones it into the projects root.
+// repository is not here, and `--start` begins the clone and lets it go on.
 //
 // The mock machine holds a-project and pungitore-workspace in its projects
 // root; another-project is not there yet.
@@ -430,6 +430,9 @@ function placeOutput(mode, repo, options, folders = []) {
   const root = "/home/u/Downloads/PROJECTS";
   const held = name === "a-project" || name === "pungitore-workspace";
   if (mode === "--clone") return `folder\t${root}/${name}\n`;
+  // Where the repository will land, and how big it is on GitHub: the bar
+  // that follows the clone needs both.
+  if (mode === "--where") return `where\t${root}/${name}\t4194304\n`;
   if (String(name).toLowerCase() === "a-third-project") return `taken\t${root}/${name}\n`;
   // The projects root comes first: it is the one the repository belongs to.
   if (name === "a-project") return `folder\t${root}/a-project\n`;
@@ -442,6 +445,10 @@ function placeOutput(mode, repo, options, folders = []) {
   // It is nowhere: it has to be cloned.
   return "missing\n";
 }
+
+// The clones that are running on the mock machine: how much each one has
+// written so far.
+const cloneBytes = new Map();
 
 const mockHerdr = {
   spaces: () => spaces,
@@ -591,6 +598,14 @@ const mockHerdr = {
       }
       return { code: 0, stdout: content, stderr: "" };
     }
+    if (command === "du") {
+      // How much a clone has written so far.
+      const path = (args ?? [])[1];
+      const target = String(path).replace(/\/.git$/, "");
+      const bytes = cloneBytes.get(target);
+      if (bytes === undefined) return { code: 1, stdout: "", stderr: `du: cannot access '${path}'` };
+      return { code: 0, stdout: `${bytes}\t${path}\n`, stderr: "" };
+    }
     if (command === "grep") {
       // The Learning Loop publishes one marker per staging file.
       return {
@@ -628,6 +643,8 @@ const mockHerdr = {
         const mode = args?.[1];
         const folders = (args ?? []).slice(3).filter((a) => String(a).startsWith("/"));
         if (placeFails) return { code: 0, stdout: `error\t${placeFails}\n`, stderr: "" };
+        // A clone takes time: the bar has to be seen while it runs.
+        if (mode === "--clone") await new Promise((resolve) => setTimeout(resolve, 120));
         return { code: 0, stdout: placeOutput(mode, args?.[2], options, folders), stderr: "" };
       }
       // The sandbox script, run by its text: the flags it prints are the
@@ -645,6 +662,8 @@ const mockHerdr = {
         const mode = args?.[3];
         const folders = (args ?? []).slice(5).filter((a) => String(a).startsWith("/"));
         if (placeFails) return { code: 0, stdout: `error\t${placeFails}\n`, stderr: "" };
+        // A clone takes time: the bar has to be seen while it runs.
+        if (mode === "--clone") await new Promise((resolve) => setTimeout(resolve, 120));
         return { code: 0, stdout: placeOutput(mode, args?.[4], options, folders), stderr: "" };
       }
       return { code: 0, stdout: "", stderr: "" };
@@ -990,7 +1009,13 @@ try {
 
   const cx = {
     timer: {
-      every: () => ({}),
+      // The timers are not run by themselves: the test drives them, so a
+      // poll that waits for a clone does not keep the suite alive.
+      every: (ms, handler) => {
+        const timer = { ms, handler, cancelled: false, cancel() { this.cancelled = true; } };
+        calls.timers.push(timer);
+        return timer;
+      },
       // The handler has to run, or the panel's fast path never fires. The
       // wait is shortened: a mod that leaves a second and a half for its art
       // to load is not worth a second and a half of the suite.
@@ -2200,7 +2225,11 @@ try {
     ),
     JSON.stringify(calls.run),
   );
-  check("the dialog closes once the space is made", calls.closed.includes("ov6"), JSON.stringify(calls.closed));
+  check(
+    "the dialog stays open and says what it did",
+    !calls.closed.includes("ov6"),
+    JSON.stringify(calls.closed),
+  );
 
   // The second repository is not on this machine: it is cloned there.
   click(1, false)({}, cx);
@@ -2212,6 +2241,32 @@ try {
     ),
     JSON.stringify(calls.exec.map((c) => [c.command, c.args])),
   );
+  // The clone goes on without the dialog: the row says so, and a bar
+  // follows it (ADR-0061).
+  const cloningBefore = TEXT.length;
+  opener.render(cx);
+  const cloning = TEXT.slice(cloningBefore);
+  check(
+    "the row says it is cloning",
+    cloning.some((s) => s.includes("Clonando")),
+    cloning.join(" | ").slice(0, 200),
+  );
+  const poll = calls.timers[calls.timers.length - 1];
+  check("the clone is watched", typeof poll?.handler === "function", JSON.stringify(calls.timers.length));
+  // The clone is running: the bar says how far it has come.
+  cloneBytes.set("/home/u/Downloads/PROJECTS/another-project", 2097152);
+  await poll.handler(cx);
+  const barBefore = TEXT.length;
+  opener.render(cx);
+  const bar = TEXT.slice(barBefore);
+  check("the bar says how far the clone has come", bar.some((s) => s.includes("50%")), bar.join(" | ").slice(0, 200));
+  check(
+    "no space is made while the clone runs",
+    !calls.run.some((c) => c.name === "space.new" && c.args.folder === "/home/u/Downloads/PROJECTS/another-project"),
+    JSON.stringify(calls.run),
+  );
+  // The clone is over: the space is made where it landed.
+  await new Promise((resolve) => setTimeout(resolve, 200));
   check(
     "the space points at the clone",
     calls.run.some(
@@ -2221,14 +2276,15 @@ try {
   );
 
   // The script is asked twice for a repository that is not here: first to
-  // look for it, then to clone it. A repository that is here is only looked
-  // for (ADR-0059).
+  // look for it, then to start the clone. A repository that is here is only
+  // looked for (ADR-0059).
   const asked = calls.exec
     .filter((c) => (c.args ?? []).some((a) => String(a).includes("place.sh")))
     .map((c) => c.args);
   check(
     "a repository that is not here is looked for and then cloned",
     asked.some((a) => a.includes("--find") && a.includes("1Samuel7/another-project")) &&
+      asked.some((a) => a.includes("--where") && a.includes("1Samuel7/another-project")) &&
       asked.some((a) => a.includes("--clone") && a.includes("1Samuel7/another-project")),
     JSON.stringify(asked),
   );
@@ -2236,6 +2292,22 @@ try {
     "a repository that is here is only looked for",
     !asked.some((a) => a.includes("--clone") && a.includes("1Samuel7/a-project")),
     JSON.stringify(asked),
+  );
+
+  // The dialog says what it did, and stays open: the space may be on the
+  // other machine, where the person is not looking (ADR-0061).
+  const doneBefore = TEXT.length;
+  opener.render(cx);
+  const said = TEXT.slice(doneBefore);
+  check(
+    "the dialog says what it did",
+    said.some((s) => s.includes("Listo") && s.includes("another-project")),
+    said.join(" | ").slice(0, 200),
+  );
+  check(
+    "the dialog does not close by itself",
+    !calls.closed.includes("ov6"),
+    JSON.stringify(calls.closed),
   );
 
   // The second verb: the space is born with a session in it.

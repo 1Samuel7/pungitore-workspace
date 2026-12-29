@@ -5,6 +5,7 @@
 #   place.sh <name> [folder ...]         find it, and clone it when it is missing
 #   place.sh --find <name> [folder ...]  only look for it
 #   place.sh --clone <name>              clone it into the projects root
+#   place.sh --where <name>              where it will land, and how big it is
 #
 # The name is a repository name, or `owner/name`.
 #
@@ -17,6 +18,10 @@
 #                       this machine already had, or the clone it just made
 #   taken<TAB><path>    the folder is there and it is not this repository
 #   missing             it is not here and it has to be cloned (`--find` only)
+#   where<TAB><path><TAB><bytes>
+#                       where the repository will land, and the size of it on
+#                       GitHub, for the bar that follows the clone (ADR-0061).
+#                       `--where` only
 #   error<TAB><what>   missing-gh: there is no gh here; clone: it failed
 #                       bad-request: the name is not a repository name
 #
@@ -41,6 +46,7 @@ mode="all"
 case "${1:-}" in
   --find)  mode="find";  shift ;;
   --clone) mode="clone"; shift ;;
+  --where) mode="where"; shift ;;
 esac
 
 repo="${1:-}"
@@ -68,6 +74,22 @@ root="$HOME/Downloads/PROJECTS"
 target="$root/$name"
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# `--where` asks only this: where the repository will land, and how big it is
+# on GitHub. The bar that follows the clone needs both (ADR-0061), and the
+# clone itself is made by the caller, so that it can be watched while it
+# happens.
+if [ "$mode" = "where" ]; then
+  kb=""
+  if command -v gh >/dev/null 2>&1; then
+    kb="$(gh repo view "$repo" --json diskUsage -q .diskUsage 2>/dev/null)" || kb=""
+  fi
+  case "$kb" in
+    ''|*[!0-9]*) kb=0 ;;
+  esac
+  printf 'where\t%s\t%s\n' "$target" "$((kb * 1024))"
+  exit 0
+fi
 
 wanted_name="$(lower "$name")"
 

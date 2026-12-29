@@ -147,6 +147,11 @@ export default class Repos extends View {
     this.failure = null;
     this.opening = null;
     this.cloning = null;
+    // The clone that is running, and how far it has come (ADR-0061).
+    this.progress = null;
+    this.poller = null;
+    // What the last opening did, said in a line at the bottom of the dialog.
+    this.done = null;
     this.error = null;
     this.loading = true;
     // Under `herdr-app check` the mod is loaded for real, and a `gh` call
@@ -241,6 +246,18 @@ export default class Repos extends View {
     return { kind, value: rest.join("\t") };
   }
 
+  // A plain command on the machine that will hold the space: the dialog
+  // asks the clone how far it has come, and that is a command like any
+  // other (ADR-0061).
+  async shell(cmd, args, machine, timeout) {
+    const where = machine ? { on: machine, timeout } : { timeout };
+    try {
+      return await exec(cmd, args, where);
+    } catch {
+      return null;
+    }
+  }
+
   // Where the repository is, or where it will be: the checkout the machine
   // already has, or a clone of it in the Projects Root.
   async place(repo, cx) {
@@ -260,12 +277,25 @@ export default class Repos extends View {
       return { error: "scan" };
     }
     if (found.kind !== "missing") return { error: "scan" };
-    // It is not here. It is cloned here, and the dialog says so while it
-    // happens: a clone takes as long as the repository is big.
+    // It is not here. Where it will land, and how big it is: the bar that
+    // follows the clone needs both (ADR-0061).
+    const where = await this.script(["--where", wanted], machine, 60000);
+    if (where.kind !== "where") return { error: "scan" };
+    const [target, total] = where.value.split("\t");
+    // The clone runs in a task of its own, and the dialog watches how far it
+    // has come while it runs: a clone of a big repository takes minutes
+    // (ADR-0061).
     this.cloning = repo.name;
+    this.progress = { bytes: 0, total: Number(total) || 0, pct: 0, since: Date.now() };
     cx.notify();
+    this.poller?.cancel();
+    this.poller = cx.timer.every(1200, (cx) => this.watchClone(cx, target, machine));
     const made = await this.script(["--clone", wanted], machine, 600000);
+    this.poller?.cancel();
+    this.poller = null;
     this.cloning = null;
+    this.progress = null;
+    cx.notify();
     if (made.kind === "folder") return { folder: made.value };
     if (made.kind === "error") {
       if (made.value === "missing-gh") return { error: "missing-gh" };
@@ -273,6 +303,18 @@ export default class Repos extends View {
       return { error: "clone" };
     }
     return { error: "clone" };
+  }
+
+  // How far the clone has come: the size of what it has written, against the
+  // size of the repository, which GitHub reports (ADR-0061).
+  async watchClone(cx, target, machine) {
+    if (!this.cloning) return;
+    const size = await this.shell("du", ["-sb", `${target}/.git`], machine, 20000);
+    const bytes = Number(String(size?.stdout ?? "").split(/\s+/)[0]) || 0;
+    const total = this.progress?.total ?? 0;
+    const pct = total > 0 ? Math.min(100, Math.round((bytes * 100) / total)) : 0;
+    this.progress = { ...(this.progress ?? {}), bytes, pct };
+    cx.notify();
   }
 
   // The space that already holds this repository, if there is one. A second
@@ -295,6 +337,7 @@ export default class Repos extends View {
     if (this.opening) return;
     this.opening = repo.name;
     this.error = null;
+    this.done = null;
     cx.notify();
     const machine = this.machine ?? null;
     if (this.stateOf(machine) === "unavailable") {
@@ -318,8 +361,8 @@ export default class Repos extends View {
       } else {
         run("space.select", { id: open.id });
       }
+      this.done = `Listo: ${repo.name} ya estaba abierto`;
       cx.notify();
-      closeOverlay(props().overlay);
       return;
     }
     const made = { name: repo.name, folder: where.folder, machine: machine ?? "" };
@@ -328,8 +371,10 @@ export default class Repos extends View {
       made.argv = ["claude"];
     }
     run("space.new", made);
+    // The dialog stays open and says what it did: the space may be on the
+    // other machine, where the person is not looking (ADR-0061).
+    this.done = `Listo: ${repo.name} abierto en ${machine ? machine : "esta máquina"}`;
     cx.notify();
-    closeOverlay(props().overlay);
   }
 
   // The three ways a space is born: an empty one in the home of the machine,
@@ -471,7 +516,7 @@ export default class Repos extends View {
         })
         .child(cloning ? "Clonando…" : busy ? "Abriendo…" : label);
 
-    return h_flex()
+    const line = h_flex()
       .id(`repo-${repo.name}`)
       .px(9)
       .py(6)
@@ -487,6 +532,38 @@ export default class Repos extends View {
       .child(
         verb(`repo-session-${repo.name}`, "Con sesión", false, (cx) => this.open(repo, cx, true)),
       );
+    // A clone that is running says how far it has come, under its row: a
+    // clone of a big repository takes minutes, and a frozen word says
+    // nothing (ADR-0061).
+    if (!cloning) return line;
+    return v_flex().gap(4).child(line).child(this.bar(t));
+  }
+
+  // The bar that follows a clone: how much of the repository has been
+  // written. When the repository is small there is nothing to show — it is
+  // over before the bar is drawn — so the seconds go by instead.
+  bar(t) {
+    const p = this.progress ?? { bytes: 0, total: 0, pct: 0, since: Date.now() };
+    const big = p.total >= 1048576;
+    const pct = Math.max(0, Math.min(100, p.pct || 0));
+    const said = big
+      ? `${pct}%`
+      : `${Math.max(0, Math.round((Date.now() - (p.since ?? Date.now())) / 1000))} s`;
+    const track = h_flex()
+      .id("repo-progress")
+      .h(4)
+      .w(140)
+      .rounded(2)
+      .overflow_hidden()
+      .bg(t.chrome)
+      .child(div().h_full().flex_grow(big ? pct : 100).bg(t.solid))
+      .child(div().h_full().flex_grow(big ? Math.max(1, 100 - pct) : 1).bg(t.chrome));
+    return h_flex()
+      .gap(8)
+      .items_center()
+      .px(9)
+      .child(track)
+      .child(div().text_size(10.5).text_color(t.dim).child(said));
   }
 
   // The machines the space can be born on: this computer and the ones Herdr
@@ -589,6 +666,18 @@ export default class Repos extends View {
               .text_size(11.5)
               .text_color(t.blocked)
               .child(this.error),
+          ),
+      )
+      // What the last opening did: the dialog says it, and waits to be
+      // closed, because the space may be on the other machine (ADR-0061).
+      .when(
+        this.done,
+        (el) =>
+          el.child(
+            div()
+              .text_size(11.5)
+              .text_color(t.done)
+              .child(this.done),
           ),
       )
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().gap(2).children(body));

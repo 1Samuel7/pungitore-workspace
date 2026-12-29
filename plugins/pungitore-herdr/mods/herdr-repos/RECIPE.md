@@ -94,14 +94,27 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
       just made;
     - `taken<TAB><path>` — the folder is there and it is not this repository;
     - `missing` — it is not here and it has to be cloned;
+    - `where<TAB><path><TAB><bytes>` — where it will land, and the size of it
+      on GitHub (`--where` only);
     - `error<TAB><what>` — `missing-gh`, `clone` or `bad-request`.
-  - **Two calls, so the person is told what happens.** The script is asked
-    twice: first `--find`, which only looks and answers in a second, and
-    then `--clone`, which clones and takes as long as the repository is big.
-    The verb reads "Abriendo…" during the first and "Clonando…" during the
-    second, so a long wait says what it is waiting for. The lookup has a
-    timeout of a minute, so a machine that cannot answer does not leave the
-    verb dead for ten (ADR-0058).
+  - **Three calls, so the person is told what happens.** The script is asked
+    three times: `--find`, which only looks and answers in a second;
+    `--where`, which says where the repository will land and how big it is on
+    GitHub; and `--clone`, which clones. The verb reads "Abriendo…" during
+    the first and "Clonando…" during the last, so a long wait says what it is
+    waiting for. The lookup has a timeout of a minute, so a machine that
+    cannot answer does not leave the verb dead for ten (ADR-0058).
+  - **The clone is watched while it runs.** The clone is asked for in a task
+    of its own, and the dialog asks the machine, every second and a bit, how
+    much has been written: a bar under the row says how much of the
+    repository has arrived, against the size of the repository, which GitHub
+    reports. A repository too small for that to mean anything (under a
+    megabyte) is counted in seconds instead (ADR-0061).
+  - **What the dialog says when it is done.** The dialog does not close by
+    itself: it says what it did — "Listo: jesus-game abierto en desktop", or
+    "Listo: jesus-game ya estaba abierto" — and the person closes it. The
+    space may be on the other machine, where the person is not looking
+    (ADR-0061).
   - **The checkout that is already there.** The folder is not named after the
     repository — one machine holds `pungitore-workspace` in a folder called
     `PungitoreWorkspace` — so the checkout is found by its remote: the last
@@ -124,7 +137,8 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
     "La carpeta de <name> ya existe y no es un checkout de ese repositorio."
   - **The space.** `space.new {name, folder, machine}`: the name of the
     repository, the folder it lives in and the machine it lives on. The
-    dialog closes as soon as the space is made (ADR-0039). The space wears no
+    dialog does not close by itself: it says what it did and waits to be
+    closed (ADR-0039, ADR-0061). The space wears no
     colour of its own (ADR-0041).
   - **With a session.** The second verb makes the space with its session in
     it: `space.new {name, folder, machine, tab: "Claude", argv: ["claude"]}`.
@@ -204,6 +218,9 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   hands the work to `cx.spawn`, and so does the reading of the list at
   start-up: a click's context is good while the click lasts, and the work
   behind the button outlives it (ADR-0060).
+- **The clone is not the dialog's to wait for.** The clone runs in the
+  background on the machine that will hold the space, and the dialog watches
+  it with a timer that it cancels when the clone is over (ADR-0061).
 
 **Done when:**
 
@@ -228,7 +245,9 @@ with `gh`, and the two verbs of the sidebar's plus that open it.
   is there when it stops saying it (ADR-0060).
 - *Abrir* on a repository this machine does not have clones it into the
   Projects Root and makes the space there; the verb reads "Clonando…" while
-  the clone runs.
+  the clone runs, and a bar under the row says how far the clone has come.
+- The dialog says what it did when it is done — "Listo: <name> abierto en
+  <machine>" — and waits to be closed (ADR-0061).
 - A clone never asks a question: on a machine whose SSH key needs a
   passphrase it fails at once instead of waiting for an answer.
 - A folder with the name of the repository that is not a checkout of it is not
