@@ -53,6 +53,12 @@ anything here.
   settings and the proxy. `install-workflow.ps1` is the same thing for
   Windows, and `INSTALAR.md` is the guide, in Spanish, with a section for
   each system.
+- **The Windows path is checked by a workflow, not by reading the script.**
+  `.github/workflows/windows-install.yml` runs the real installer on a real
+  Windows on every push, and `.github/workflows/check-windows.ps1` says what
+  the machine ended up with. A change to the Windows installer that breaks
+  it shows up there before it shows up on a family member's machine
+  (ADR-0052).
 - **A machine without Git Bash has no rules.** The four Hard Rules are bash
   scripts, so Windows needs Git for Windows (ADR-0051). The pieces that run
   inside a session are written to cross the gap: the Update Check is a Node

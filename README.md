@@ -46,6 +46,19 @@ Windows needs Git for Windows: the four Hard Rules are bash scripts, and
 without Git Bash a machine has no rules at all. The installer puts it there
 and says so when it cannot (ADR-0051).
 
+**The Windows path is proved by a run, not by a promise.** A workflow on
+`windows-latest` runs the real installer on a real Windows in a clean
+profile — Claude Code downloaded from scratch, the marketplace added
+anonymously, the plugins installed — and then says what the machine ended
+up with, going red when something is missing or when the key turns up in
+the repository. It runs on every push and every pull request.
+
+[![the Windows install](https://github.com/1Samuel7/pungitore-workspace/actions/workflows/windows-install.yml/badge.svg)](https://github.com/1Samuel7/pungitore-workspace/actions/workflows/windows-install.yml)
+
+The same thing by hand is `windows-sandbox/`: a `.wsb` file opens a
+disposable Windows in twenty seconds, with the repository mapped in and the
+installer waiting. Close the window and nothing of it is left (ADR-0052).
+
 The same thing happens from inside Claude Code: open the cloned repository,
 say *"instala y configura este repo"*, and the `/install` command runs the
 same script.
@@ -154,6 +167,12 @@ pungitore-workspace/                  # this repository — the marketplace and 
 │   ├── adr/                          # 60 decision records
 │   ├── deferred-tools.md             # what we chose not to install, and why
 │   └── herdr-setup.md                # the setup, described: the mods, the layout, the keys
+├── .github/workflows/
+│   ├── windows-install.yml          # the Windows install, run on every push
+│   └── check-windows.ps1           # what the Windows machine ended up with
+├── windows-sandbox/                # a disposable Windows, for the proof by hand
+│   ├── WindowsSandbox.wsb
+│   └── README.md
 ├── .pungitore/verify.sh             # this repository's own Verify Command
 ├── .claude/commands/install.md       # what Claude runs when asked to install this repo
 ├── scripts/e2e-hooks.sh              # the four Hard Rules, against live sessions
